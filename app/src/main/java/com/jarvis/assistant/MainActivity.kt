@@ -14,6 +14,7 @@ import android.text.InputType
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -40,7 +41,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var handsFreeBtn: Button
 
     private lateinit var voice: Voice
-    private var brain: Brain? = null
+    private var brain: Thinker? = null
     private var brainKey = ""
     private var recognizer: SpeechRecognizer? = null
     private var handsFree = false
@@ -171,15 +172,25 @@ class MainActivity : AppCompatActivity() {
             box.addView(e)
             return e
         }
-        val claudeKey = field("Anthropic API key (required)", "anthropic", true)
+        val claudeKey = field("Anthropic API key", "anthropic", true)
+        val orKey = field("OpenRouter API key", "openrouter", true)
+        val orModel = field("OpenRouter model", "or_model", false, DEFAULT_OR_MODEL)
+        val useOr = CheckBox(this).apply {
+            text = "Use OpenRouter instead of Anthropic"
+            isChecked = prefs.getBoolean("use_or", false)
+        }
+        box.addView(useOr)
         val elevenKey = field("ElevenLabs API key (optional, for the Jarvis-style voice)", "eleven", true)
         val voiceId = field("ElevenLabs voice ID", "voice_id", false, DEFAULT_VOICE_ID)
         AlertDialog.Builder(this)
             .setTitle("Settings")
-            .setView(box)
+            .setView(ScrollView(this).apply { addView(box) })
             .setPositiveButton("Save") { _, _ ->
                 prefs.edit()
                     .putString("anthropic", claudeKey.text.toString().trim())
+                    .putString("openrouter", orKey.text.toString().trim())
+                    .putString("or_model", orModel.text.toString().trim())
+                    .putBoolean("use_or", useOr.isChecked)
                     .putString("eleven", elevenKey.text.toString().trim())
                     .putString("voice_id", voiceId.text.toString().trim())
                     .apply()
@@ -254,16 +265,19 @@ class MainActivity : AppCompatActivity() {
 
     // ---------------- thinking ----------------
 
-    private fun getBrain(): Brain? {
-        val key = prefs.getString("anthropic", "").orEmpty()
+    private fun getBrain(): Thinker? {
+        val useOr = prefs.getBoolean("use_or", false)
+        val key = prefs.getString(if (useOr) "openrouter" else "anthropic", "").orEmpty()
+        val model = prefs.getString("or_model", DEFAULT_OR_MODEL).orEmpty().ifBlank { DEFAULT_OR_MODEL }
         if (key.isBlank()) {
-            Toast.makeText(this, "Add your Anthropic API key first", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Add your API key first", Toast.LENGTH_LONG).show()
             showSettings()
             return null
         }
-        if (brain == null || brainKey != key) {
-            brain = Brain(key, system, toolList())
-            brainKey = key
+        val id = "$useOr|$key|$model"
+        if (brain == null || brainKey != id) {
+            brain = if (useOr) OpenRouterBrain(key, model, system, toolList()) else Brain(key, system, toolList())
+            brainKey = id
         }
         voice.elevenKey = prefs.getString("eleven", "").orEmpty()
         voice.voiceId = prefs.getString("voice_id", DEFAULT_VOICE_ID).orEmpty()
@@ -370,5 +384,6 @@ class MainActivity : AppCompatActivity() {
 
     companion object {
         const val DEFAULT_VOICE_ID = "BFfQYgwGXmqy3x25cQyc"
+        const val DEFAULT_OR_MODEL = "prime-intellect/intellect-4:free"
     }
 }

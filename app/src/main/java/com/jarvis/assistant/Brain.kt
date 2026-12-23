@@ -12,14 +12,14 @@ class Brain(
     private val apiKey: String,
     private val system: String,
     private val tools: JSONArray,
-) {
+) : Thinker {
     private var messages = JSONArray()
 
-    fun reset() {
+    override fun reset() {
         messages = JSONArray()
     }
 
-    suspend fun chat(user: String, exec: suspend (String, JSONObject) -> String): String {
+    override suspend fun chat(user: String, exec: suspend (String, JSONObject) -> String): String {
         if (messages.length() > 30) messages = JSONArray()
         messages.put(JSONObject().put("role", "user").put("content", user))
         repeat(8) {
@@ -80,5 +80,97 @@ class Brain(
         val text = stream.bufferedReader().use { it.readText() }
         if (code !in 200..299) throw Exception("API error $code: ${text.take(200)}")
         return JSONObject(text)
+    }
+}
+
+/** Anything that can turn a spoken request into a reply, running phone tools along the way. */
+interface Thinker {
+    suspend fun chat(user: String, exec: suspend (String, JSONObject) -> String): String
+    fun reset()
+}
+
+/** Same job as Brain, but through OpenRouter (OpenAI-style chat completions). */
+class OpenRouterBrain(
+    private val apiKey: String,
+    private val model: String,
+    private val system: String,
+    anthropicTools: JSONArray,
+) : Thinker {
+    private val tools = JSONArray().also { out ->
+        for (i in 0 until anthropicTools.length()) {
+            val t = anthropicTools.getJSONObject(i)
+            out.put(
+                JSONObject().put("type", "function").put(
+                    "function",
+                    JSONObject()
+                        .put("name", t.getString("name"))
+                        .put("description", t.getString("description"))
+                        .put("parameters", t.getJSONObject("input_schema"))
+                )
+            )
+        }
+    }
+    private var messages = fresh()
+
+    private fun fresh() = JSONArray().put(JSONObject().put("role", "system").put("content", system))
+
+    override fun reset() {
+        messages = fresh()
+    }
+
+    override suspend fun chat(user: String, exec: suspend (String, JSONObject) -> String): String {
+        if (messages.length() > 32) messages = fresh()
+        messages.put(JSONObject().put("role", "user").put("content", user))
+        repeat(8) {
+            val resp = withContext(Dispatchers.IO) { post() }
+            val msg = resp.getJSONArray("choices").getJSONObject(0).getJSONObject("message")
+            messages.put(msg)
+            val calls = msg.optJSONArray("tool_calls")
+            if (calls == null || calls.length() == 0) {
+                val text = msg.optString("content", "").trim()
+                return if (text.isBlank() || text == "null") "Done." else text
+            }
+            for (i in 0 until calls.length()) {
+                val call = calls.getJSONObject(i)
+                val fn = call.getJSONObject("function")
+                val out = try {
+                    val raw = fn.optString("arguments", "{}")
+                    exec(fn.getString("name"), JSONObject(if (raw.isBlank()) "{}" else raw))
+                } catch (e: Exception) {
+                    "Error: ${e.message}"
+                }
+                messages.put(
+                    JSONObject()
+                        .put("role", "tool")
+                        .put("tool_call_id", call.getString("id"))
+                        .put("content", out)
+                )
+            }
+        }
+        return "I got a bit carried away there, boss. Try that again?"
+    }
+
+    private fun post(): JSONObject {
+        val body = JSONObject()
+            .put("model", model)
+            .put("max_tokens", 1024)
+            .put("tools", tools)
+            .put("messages", messages)
+        val conn = URL("https://openrouter.ai/api/v1/chat/completions").openConnection() as HttpURLConnection
+        conn.requestMethod = "POST"
+        conn.connectTimeout = 15000
+        conn.readTimeout = 60000
+        conn.doOutput = true
+        conn.setRequestProperty("Authorization", "Bearer $apiKey")
+        conn.setRequestProperty("content-type", "application/json")
+        conn.setRequestProperty("X-Title", "Jarvis")
+        conn.outputStream.use { it.write(body.toString().toByteArray()) }
+        val code = conn.responseCode
+        val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+        val text = stream.bufferedReader().use { it.readText() }
+        if (code !in 200..299) throw Exception("OpenRouter error $code: ${text.take(200)}")
+        val json = JSONObject(text)
+        if (json.has("error")) throw Exception("OpenRouter: ${json.getJSONObject("error").optString("message").take(200)}")
+        return json
     }
 }
