@@ -59,8 +59,10 @@ class JarvisService : Service() {
         super.onCreate()
         listener = Listener(this)
         assistant = Assistant(this) { msg ->
+            log("Jarvis: $msg Say yes or no.")
             assistant.speak("$msg Say yes or no.")
             val answer = listener.listenOnce().orEmpty().lowercase()
+            log("You: $answer")
             listOf("yes", "yeah", "yep", "sure", "go ahead", "do it", "confirm").any { answer.contains(it) }
         }
         running = true
@@ -92,6 +94,7 @@ class JarvisService : Service() {
             var spoken = 0
             while (spoken < 3) {
                 val note = JarvisNotificationService.pending.poll() ?: break
+                log("Jarvis: $note")
                 assistant.speak(note)
                 spoken++
             }
@@ -116,23 +119,30 @@ class JarvisService : Service() {
             var command = heard.substring(hit.second + hit.first.length).trim(' ', ',', '.', '!', '?')
 
             if (command.isBlank()) {
+                log("Jarvis: Yes, boss?")
                 assistant.speak("Yes, boss?")
                 command = listener.listenOnce().orEmpty().trim()
                 if (command.isBlank()) continue
             }
 
+            log("You: $command")
             update("Working on it…")
             try {
                 val reply = assistant.ask(command)
+                log("Jarvis: $reply")
                 assistant.speak(reply)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                assistant.speak("Sorry boss, that didn't work. ${e.message?.take(80).orEmpty()}")
+                val msg = "Sorry boss, that didn't work. ${e.message?.take(80).orEmpty()}"
+                log("Jarvis: $msg")
+                assistant.speak(msg)
             }
             update("Listening for \"Jarvis\"")
         }
     }
+
+    private fun log(s: String) = Transcript.add(this, s)
 
     private fun createChannel() {
         val nm = getSystemService(NotificationManager::class.java)

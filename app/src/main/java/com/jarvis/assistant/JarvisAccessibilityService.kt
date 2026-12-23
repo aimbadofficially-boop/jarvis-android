@@ -1,6 +1,8 @@
 package com.jarvis.assistant
 
 import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.GestureDescription
+import android.graphics.Path
 import android.content.Intent
 import android.os.Bundle
 import android.view.accessibility.AccessibilityEvent
@@ -78,11 +80,36 @@ class JarvisAccessibilityService : AccessibilityService() {
         return target.performAction(action)
     }
 
+    /** Swipes the finger across the screen. "up" moves the finger up, which scrolls the page down. */
+    fun swipe(direction: String): Boolean {
+        val dm = resources.displayMetrics
+        val w = dm.widthPixels.toFloat()
+        val h = dm.heightPixels.toFloat()
+        val path = Path()
+        when (direction) {
+            "up" -> { path.moveTo(w / 2, h * 0.75f); path.lineTo(w / 2, h * 0.25f) }
+            "down" -> { path.moveTo(w / 2, h * 0.25f); path.lineTo(w / 2, h * 0.75f) }
+            "left" -> { path.moveTo(w * 0.8f, h / 2); path.lineTo(w * 0.2f, h / 2) }
+            "right" -> { path.moveTo(w * 0.2f, h / 2); path.lineTo(w * 0.8f, h / 2) }
+            else -> return false
+        }
+        val g = GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, 300)).build()
+        return dispatchGesture(g, null, null)
+    }
+
+    fun tapAt(x: Float, y: Float): Boolean {
+        val path = Path().apply { moveTo(x, y) }
+        val g = GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, 60)).build()
+        return dispatchGesture(g, null, null)
+    }
+
     fun press(button: String): Boolean = when (button) {
         "back" -> performGlobalAction(GLOBAL_ACTION_BACK)
         "home" -> performGlobalAction(GLOBAL_ACTION_HOME)
         "recents" -> performGlobalAction(GLOBAL_ACTION_RECENTS)
         "notifications" -> performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
+        "screenshot" -> performGlobalAction(GLOBAL_ACTION_TAKE_SCREENSHOT)
+        "lock" -> performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN)
         else -> false
     }
 }

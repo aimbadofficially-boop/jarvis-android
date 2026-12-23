@@ -52,7 +52,19 @@ class MainActivity : AppCompatActivity() {
         assistant = Assistant(this) { msg -> confirmDialog(msg) }
         listener = Listener(this)
         buildUi()
-        append("Jarvis: Good to see you, boss. Open Settings and add your keys, then tap Talk. Turn on Background mode and I'll listen for \"Jarvis\" even when the app is closed.")
+        if (Transcript.all(this).isEmpty()) append("Jarvis: Good to see you, boss. Open Settings and add your keys, then tap Talk. Turn on Background mode and I'll listen for \"Jarvis\" even when the app is closed.")
+    }
+
+    override fun onStart() {
+        super.onStart()
+        logView.text = ""
+        Transcript.all(this).forEach { show(it) }
+        Transcript.setListener { show(it) }
+    }
+
+    override fun onStop() {
+        Transcript.setListener(null)
+        super.onStop()
     }
 
     override fun onResume() {
@@ -142,14 +154,18 @@ class MainActivity : AppCompatActivity() {
         root.addView(row(
             btn("Notification access") { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) },
             btn("Files access") { openFilesAccess() },
+            btn("Memory") { showMemory() },
         ))
         setContentView(root)
     }
 
-    private fun append(s: String) {
+    private fun show(s: String) {
         logView.append(if (logView.text.isEmpty()) s else "\n\n$s")
         scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
     }
+
+    /** Adds a line to the shared log; the log shows it here, and background mode writes to the same log. */
+    private fun append(s: String) = Transcript.add(this, s)
 
     private fun setStatus(s: String) {
         statusView.text = s
@@ -241,6 +257,20 @@ class MainActivity : AppCompatActivity() {
                 Toast.makeText(this, "Saved", Toast.LENGTH_SHORT).show()
             }
             .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun showMemory() {
+        val items = Memory.all(this)
+        AlertDialog.Builder(this)
+            .setTitle("What Jarvis remembers")
+            .setMessage(if (items.isEmpty()) "Nothing yet. Tell Jarvis to remember something." else items.joinToString("\n") { "• $it" })
+            .setPositiveButton("Close", null)
+            .setNeutralButton("Clear memory") { _, _ -> Memory.clear(this) }
+            .setNegativeButton("Clear chat") { _, _ ->
+                Transcript.clear(this)
+                logView.text = ""
+            }
             .show()
     }
 

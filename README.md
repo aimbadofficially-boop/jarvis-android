@@ -24,6 +24,11 @@ A voice assistant that can control your phone. Claude is the brain, and replies 
 - Email, notification and file text is sent to your AI provider when you ask about it.
 - On a sideloaded app, Android may say "Restricted setting" for Notification access and Screen control. Allow it under App info, then the three-dot menu.
 
+## Memory and more
+- Jarvis remembers things you tell it. Open **Memory** to see or clear them.
+- It can swipe, tap, auto-scroll and control music or video.
+- Everything said in background mode, including Jarvis's replies, shows up in the app's chat.
+
 ## Hands-free
 Tap **Hands-free** and Jarvis keeps listening while the app is open, answering each thing you say with no wake word needed.
 

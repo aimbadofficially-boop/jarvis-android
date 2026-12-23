@@ -10,7 +10,7 @@ import java.net.URL
 /** Talks to Claude through the Anthropic Messages API and runs tool calls in a loop. */
 class Brain(
     private val apiKey: String,
-    private val system: String,
+    private val system: () -> String,
     private val tools: JSONArray,
 ) : Thinker {
     private var messages = JSONArray()
@@ -62,8 +62,8 @@ class Brain(
     private fun post(): JSONObject {
         val body = JSONObject()
             .put("model", "claude-sonnet-5-5")
-            .put("max_tokens", 1024)
-            .put("system", system)
+            .put("max_tokens", 400)
+            .put("system", system())
             .put("tools", tools)
             .put("messages", messages)
         val conn = URL("https://api.anthropic.com/v1/messages").openConnection() as HttpURLConnection
@@ -93,7 +93,7 @@ interface Thinker {
 class FastRouterBrain(
     private val apiKey: String,
     private val model: String,
-    private val system: String,
+    private val system: () -> String,
     anthropicTools: JSONArray,
 ) : Thinker {
     private val tools = JSONArray().also { out ->
@@ -112,7 +112,7 @@ class FastRouterBrain(
     }
     private var messages = fresh()
 
-    private fun fresh() = JSONArray().put(JSONObject().put("role", "system").put("content", system))
+    private fun fresh() = JSONArray().put(JSONObject().put("role", "system").put("content", system()))
 
     override fun reset() {
         messages = fresh()
@@ -120,6 +120,7 @@ class FastRouterBrain(
 
     override suspend fun chat(user: String, exec: suspend (String, JSONObject) -> String): String {
         if (messages.length() > 32) messages = fresh()
+        messages.getJSONObject(0).put("content", system())
         messages.put(JSONObject().put("role", "user").put("content", user))
         repeat(8) {
             val resp = withContext(Dispatchers.IO) { post() }
@@ -153,7 +154,7 @@ class FastRouterBrain(
     private fun post(): JSONObject {
         val body = JSONObject()
             .put("model", model)
-            .put("max_tokens", 1024)
+            .put("max_tokens", 400)
             .put("tools", tools)
             .put("messages", messages)
         val conn = URL(FastRouter.BASE + "/chat/completions").openConnection() as HttpURLConnection
