@@ -174,7 +174,8 @@ class MainActivity : AppCompatActivity() {
         }
         val claudeKey = field("Anthropic API key", "anthropic", true)
         val orKey = field("OpenRouter API key", "openrouter", true)
-        val orModel = field("OpenRouter model", "or_model", false, DEFAULT_OR_MODEL)
+        val orModel = field("OpenRouter model (openrouter/free lets OpenRouter pick)", "or_model", false, DEFAULT_OR_MODEL)
+        if (orModel.text.toString() == OLD_OR_MODEL) orModel.setText(DEFAULT_OR_MODEL)
         val useOr = CheckBox(this).apply {
             text = "Use OpenRouter instead of Anthropic"
             isChecked = prefs.getBoolean("use_or", false)
@@ -268,7 +269,8 @@ class MainActivity : AppCompatActivity() {
     private fun getBrain(): Thinker? {
         val useOr = prefs.getBoolean("use_or", false)
         val key = prefs.getString(if (useOr) "openrouter" else "anthropic", "").orEmpty()
-        val model = prefs.getString("or_model", DEFAULT_OR_MODEL).orEmpty().ifBlank { DEFAULT_OR_MODEL }
+        val savedModel = prefs.getString("or_model", DEFAULT_OR_MODEL).orEmpty()
+        val model = if (savedModel.isBlank() || savedModel == OLD_OR_MODEL) DEFAULT_OR_MODEL else savedModel
         if (key.isBlank()) {
             Toast.makeText(this, "Add your API key first", Toast.LENGTH_LONG).show()
             showSettings()
@@ -384,6 +386,7 @@ class MainActivity : AppCompatActivity() {
 
     companion object {
         const val DEFAULT_VOICE_ID = "BFfQYgwGXmqy3x25cQyc"
-        const val DEFAULT_OR_MODEL = "prime-intellect/intellect-4:free"
+        const val DEFAULT_OR_MODEL = "openrouter/free"
+        const val OLD_OR_MODEL = "prime-intellect/intellect-4:free"
     }
 }
