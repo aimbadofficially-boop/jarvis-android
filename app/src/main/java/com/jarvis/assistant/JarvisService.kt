@@ -89,6 +89,13 @@ class JarvisService : Service() {
     private suspend fun listenLoop() {
         var misses = 0
         while (scope.isActive) {
+            var spoken = 0
+            while (spoken < 3) {
+                val note = JarvisNotificationService.pending.poll() ?: break
+                assistant.speak(note)
+                spoken++
+            }
+            JarvisNotificationService.pending.clear()
             val heard = try {
                 listener.listenOnce()
             } catch (e: CancellationException) {

@@ -132,6 +132,10 @@ class MainActivity : AppCompatActivity() {
             btn("Permissions") { askPermissions() },
             btn("Screen control") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
         ))
+        root.addView(row(
+            btn("Notification access") { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) },
+            btn("Files access") { openFilesAccess() },
+        ))
         setContentView(root)
     }
 
@@ -205,6 +209,13 @@ class MainActivity : AppCompatActivity() {
         box.addView(useFr)
         val elevenKey = field("ElevenLabs API key (optional, for the Jarvis-style voice)", "eleven", true)
         val voiceId = field("ElevenLabs voice ID", "voice_id", false, Assistant.DEFAULT_VOICE_ID)
+        val gmailUser = field("Gmail address (optional)", "gmail_user", false)
+        val gmailPass = field("Gmail app password (16 characters, not your normal password)", "gmail_pass", true)
+        val announce = CheckBox(this).apply {
+            text = "Read new notifications aloud in background mode"
+            isChecked = prefs.getBoolean("announce_notifs", false)
+        }
+        box.addView(announce)
         AlertDialog.Builder(this)
             .setTitle("Settings")
             .setView(ScrollView(this).apply { addView(box) })
@@ -216,11 +227,29 @@ class MainActivity : AppCompatActivity() {
                     .putBoolean("use_fr", useFr.isChecked)
                     .putString("eleven", elevenKey.text.toString().trim())
                     .putString("voice_id", voiceId.text.toString().trim())
+                    .putString("gmail_user", gmailUser.text.toString().trim())
+                    .putString("gmail_pass", gmailPass.text.toString().replace(" ", ""))
+                    .putBoolean("announce_notifs", announce.isChecked)
                     .apply()
                 Toast.makeText(this, "Saved", Toast.LENGTH_SHORT).show()
             }
             .setNegativeButton("Cancel", null)
             .show()
+    }
+
+    private fun openFilesAccess() {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+            try {
+                startActivity(
+                    Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION)
+                        .setData(Uri.parse("package:$packageName"))
+                )
+            } catch (e: Exception) {
+                startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+            }
+        } else {
+            requestPermissions(arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE), 2)
+        }
     }
 
     private fun askPermissions() {

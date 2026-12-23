@@ -33,6 +33,13 @@ object Actions {
         return "Opened ${match.first}."
     }
 
+    fun listApps(ctx: Context): String {
+        val pm = ctx.packageManager
+        val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val names = pm.queryIntentActivities(launcher, 0).map { it.loadLabel(pm).toString() }.distinct().sorted()
+        return names.take(200).joinToString(", ")
+    }
+
     fun openUrl(ctx: Context, url: String): String {
         if (!url.startsWith("https://") && !url.startsWith("http://")) return "Only web links are allowed."
         ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

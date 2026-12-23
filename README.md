@@ -13,6 +13,13 @@ A voice assistant that can control your phone. Claude is the brain, and replies 
 3. Tap **Permissions** and allow the ones you want (microphone, calls, texts, contacts).
 4. Tap **Screen control** and turn Jarvis on under Accessibility. This lets it read the screen and tap, type and scroll.
 
+## More access
+- **Notification access** lets Jarvis read your notifications. Turn on "Read new notifications aloud" in Settings to hear them in background mode.
+- **Files access** lets Jarvis list, search and read text files in shared storage (read-only).
+- **Gmail**: add your address and a Google app password in Settings. Jarvis can list, read and send mail over IMAP/SMTP. Sending always asks you first.
+- Email, notification and file text is sent to your AI provider when you ask about it.
+- On a sideloaded app, Android may say "Restricted setting" for Notification access and Screen control. Allow it under App info, then the three-dot menu.
+
 ## Background mode
 Tap **Background mode** to keep Jarvis listening with the app closed or the screen off. Say "Jarvis" followed by a request, or just "Jarvis" and wait for "Yes, boss?". A notification with a Stop button shows while it runs. Allow the battery exemption when asked, or Android may stop it. Your phone's speech recognizer may beep each time it starts listening.
 
