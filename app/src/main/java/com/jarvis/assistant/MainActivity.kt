@@ -342,6 +342,7 @@ class MainActivity : AppCompatActivity() {
                     .putString("gmail_pass", gmailPass.text.toString().replace(" ", ""))
                     .putBoolean("announce_notifs", announce.isChecked)
                     .putBoolean("bubble", bubble.isChecked)
+                    .putString("brief_time", brief.text.toString().trim())
                     .putString("ha_url", haUrl.text.toString().trim())
                     .putString("ha_token", haToken.text.toString().trim())
                     .apply()
