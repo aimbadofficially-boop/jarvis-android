@@ -7,6 +7,32 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
+/** Set to true to make a running task stop at its next step. */
+object Abort {
+    @Volatile
+    var requested = false
+}
+
+/** Keeps only the newest screenshots in the history so long tasks don't grow without limit. */
+private fun pruneImages(messages: JSONArray, keep: Int = 2) {
+    val found = ArrayList<Pair<JSONArray, Int>>()
+    fun scan(arr: JSONArray) {
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val type = o.optString("type")
+            if (type == "image" || type == "image_url") found.add(Pair(arr, i))
+            else o.optJSONArray("content")?.let { scan(it) }
+        }
+    }
+    for (i in 0 until messages.length()) {
+        messages.optJSONObject(i)?.optJSONArray("content")?.let { scan(it) }
+    }
+    for (k in 0 until found.size - keep) {
+        val (arr, idx) = found[k]
+        arr.put(idx, JSONObject().put("type", "text").put("text", "[older screenshot removed]"))
+    }
+}
+
 /** Talks to Claude through the Anthropic Messages API and runs tool calls in a loop. */
 class Brain(
     private val apiKey: String,
@@ -14,6 +40,7 @@ class Brain(
     private val tools: JSONArray,
 ) : Thinker {
     private var messages = JSONArray()
+    override var maxRounds = 8
 
     override fun reset() {
         messages = JSONArray()
@@ -26,7 +53,13 @@ class Brain(
                 .put("type", "base64").put("media_type", "image/jpeg").put("data", image)))
             .put(JSONObject().put("type", "text").put("text", user))
         messages.put(JSONObject().put("role", "user").put("content", first))
-        repeat(8) {
+        maxRounds = 8
+        Abort.requested = false
+        var round = 0
+        while (round < maxRounds) {
+            round++
+            if (Abort.requested) return "Stopped, boss."
+            pruneImages(messages)
             val resp = withContext(Dispatchers.IO) { post() }
             val content = resp.getJSONArray("content")
             messages.put(JSONObject().put("role", "assistant").put("content", content))
@@ -96,6 +129,7 @@ class Brain(
 interface Thinker {
     suspend fun chat(user: String, exec: suspend (String, JSONObject) -> String, image: String? = null): String
     fun reset()
+    var maxRounds: Int
 
     companion object {
         /** A tool result carrying a screenshot looks like IMG + base64 + IMG + text. */
@@ -133,6 +167,7 @@ class FastRouterBrain(
         }
     }
     private var messages = fresh()
+    override var maxRounds = 8
 
     private fun fresh() = JSONArray().put(JSONObject().put("role", "system").put("content", system()))
 
@@ -147,7 +182,13 @@ class FastRouterBrain(
             .put(JSONObject().put("type", "text").put("text", user))
             .put(JSONObject().put("type", "image_url").put("image_url", JSONObject().put("url", "data:image/jpeg;base64,$image")))
         messages.put(JSONObject().put("role", "user").put("content", first))
-        repeat(8) {
+        maxRounds = 8
+        Abort.requested = false
+        var round = 0
+        while (round < maxRounds) {
+            round++
+            if (Abort.requested) return "Stopped, boss."
+            pruneImages(messages)
             val resp = withContext(Dispatchers.IO) { post() }
             val msg = resp.getJSONArray("choices").getJSONObject(0).getJSONObject("message")
             messages.put(msg)

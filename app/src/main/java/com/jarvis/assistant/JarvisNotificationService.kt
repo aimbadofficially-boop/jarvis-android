@@ -46,7 +46,7 @@ class JarvisNotificationService : NotificationListenerService() {
             while (recent.size > 50) recent.removeFirst()
         }
         val prefs = getSharedPreferences("jarvis", MODE_PRIVATE)
-        if (JarvisService.running && prefs.getBoolean("announce_notifs", false)) {
+        if (JarvisService.running && (Assistant.driving || prefs.getBoolean("announce_notifs", false))) {
             pending.add("New notification from $app. $title. ${text.take(160)}")
         }
     }

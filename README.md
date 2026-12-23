@@ -50,3 +50,10 @@ Tap **Background mode** to keep Jarvis listening with the app closed or the scre
 - **Passcode:** set one in Settings. Calls, texts, emails, file changes and device actions then need it after you say yes.
 - **Smart home:** add your Home Assistant address and token in Settings, or ask Jarvis to save a plug by its web addresses.
 - **Clap mode:** tap Clap mode, then clap twice and Jarvis answers "Yes, boss?" and listens. It replaces the wake word while it's on, since only one can use the microphone at a time.
+- **Morning briefing:** set a time in Settings (24-hour, like 07:30). Jarvis wakes up and tells you the date, your calendar, important emails and the weather. A small alarm icon shows while it's scheduled.
+- **Calendar:** "what's on tomorrow?", "book dentist Friday at 3", "move my 2pm to 4". Tap Permissions to allow calendar access.
+- **Live interpreter:** "interpret into Spanish". Everything you say is translated and spoken. Say "stop translating" to end it. An ElevenLabs voice sounds much better for other languages.
+- **Driving mode:** shorter answers, new messages read aloud, and navigation by voice.
+- **Focus and sleep modes:** Do Not Disturb (alarms still ring), brightness, volume, alarm and calming sounds. Android will ask you to allow Do Not Disturb and brightness changes the first time.
+- **Take control:** for big jobs like "find me a pizza place and start the booking". He confirms first, works step by step, and stops before anything is bought or sent. Tap Stop or the floating button to halt him.
+- **Activity log:** "what did you do?" or tap Activity log to see every action he took.

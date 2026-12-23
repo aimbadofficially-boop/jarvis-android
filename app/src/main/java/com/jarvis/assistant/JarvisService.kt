@@ -5,7 +5,9 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.IntentFilter
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.media.AudioFormat
@@ -58,6 +60,11 @@ class JarvisService : Service() {
             ContextCompat.startForegroundService(ctx, Intent(ctx, JarvisService::class.java).setAction(ACTION_LISTEN))
         }
 
+        /** Makes Jarvis speak the answer to a request on his own, such as the morning briefing. */
+        fun speakPrompt(ctx: Context, prompt: String) {
+            ContextCompat.startForegroundService(ctx, Intent(ctx, JarvisService::class.java).putExtra("prompt", prompt))
+        }
+
         fun stop(ctx: Context) {
             ctx.stopService(Intent(ctx, JarvisService::class.java))
         }
@@ -70,6 +77,11 @@ class JarvisService : Service() {
     private var oneShot = false
     private var clapMode = false
     private var micWarned = false
+    private val batteryReceiver = object : BroadcastReceiver() {
+        override fun onReceive(c: Context?, i: Intent?) {
+            JarvisNotificationService.pending.add("Heads up, boss. Your battery is low.")
+        }
+    }
     private var wakeLock: PowerManager.WakeLock? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -93,6 +105,7 @@ class JarvisService : Service() {
             },
         )
         running = true
+        ContextCompat.registerReceiver(this, batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_LOW), ContextCompat.RECEIVER_NOT_EXPORTED)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -120,8 +133,30 @@ class JarvisService : Service() {
                 acquire(12 * 60 * 60 * 1000L)
             }
         }
+        val prompt = intent?.getStringExtra("prompt")
+        if (prompt != null) {
+            oneShot = oneShot || loop == null
+            loop?.cancel()
+            loop = scope.launch {
+                try {
+                    val reply = assistant.ask(prompt)
+                    log("Jarvis: $reply")
+                    assistant.speak(reply)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    log("Jarvis: I couldn't do the briefing. ${e.message?.take(80).orEmpty()}")
+                }
+                if (oneShot) {
+                    stopSelf()
+                    return@launch
+                }
+                listenLoop(false)
+            }
+        }
         val immediate = intent?.action == ACTION_LISTEN
         if (immediate) {
+            Abort.requested = true
             oneShot = oneShot || loop == null
             loop?.cancel()
             loop = null
@@ -205,11 +240,46 @@ class JarvisService : Service() {
                 update("Listening…")
                 val c = listener.listenOnce().orEmpty().trim()
                 if (c.isNotEmpty()) runCommand(c)
+                if (Assistant.interpreterLang != null) oneShot = false
                 if (oneShot) {
                     stopSelf()
                     return
                 }
                 update(idleText())
+                continue
+            }
+            val lang = Assistant.interpreterLang
+            if (lang != null) {
+                update("Interpreting into $lang")
+                val heard = try {
+                    listener.listen()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    emptyList<String>()
+                }
+                val said = heard.firstOrNull().orEmpty().trim()
+                if (said.isEmpty()) {
+                    delay(200)
+                    continue
+                }
+                if (Regex("stop (translating|interpreting)|interpreter off|exit interpreter", RegexOption.IGNORE_CASE).containsMatchIn(said)) {
+                    Assistant.interpreterLang = null
+                    Assistant.interpreterCode = null
+                    log("Jarvis: Interpreter off.")
+                    assistant.speak("Interpreter off.")
+                    continue
+                }
+                log("You: $said")
+                try {
+                    val t = assistant.translate(said, lang)
+                    log("Jarvis ($lang): $t")
+                    assistant.speakIn(t, Assistant.interpreterCode)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    log("Jarvis: Translation failed. ${e.message?.take(80).orEmpty()}")
+                }
                 continue
             }
             if (clapMode) {
@@ -311,6 +381,7 @@ class JarvisService : Service() {
     override fun onDestroy() {
         running = false
         clap = false
+        try { unregisterReceiver(batteryReceiver) } catch (e: Exception) {}
         scope.cancel()
         listener.stop()
         assistant.voice.stop()

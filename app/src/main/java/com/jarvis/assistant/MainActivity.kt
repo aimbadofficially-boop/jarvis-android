@@ -221,6 +221,14 @@ class MainActivity : AppCompatActivity() {
             btn("📷 Camera") { takePicture() },
             btn("Routines & devices") { showRoutines() },
         ))
+        root.addView(row(
+            btn("⏹ Stop") {
+                Abort.requested = true
+                assistant.voice.stop()
+                Toast.makeText(this, "Stopping", Toast.LENGTH_SHORT).show()
+            },
+            btn("Activity log") { showActivity() },
+        ))
         setContentView(root)
     }
 
@@ -313,6 +321,7 @@ class MainActivity : AppCompatActivity() {
         box.addView(bubble)
         val haUrl = field("Home Assistant address (optional), e.g. http://192.168.1.5:8123", "ha_url", false)
         val haToken = field("Home Assistant long-lived access token", "ha_token", true)
+        val brief = field("Morning briefing time, 24-hour like 07:30 (blank = off)", "brief_time", false)
         val pass = EditText(this).apply {
             hint = if (Passcode.isSet(prefs)) "Passcode is ON. Type a new one to change it, or 'off' to remove it" else "Set a passcode for risky actions (optional)"
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
@@ -336,6 +345,12 @@ class MainActivity : AppCompatActivity() {
                     .putString("ha_url", haUrl.text.toString().trim())
                     .putString("ha_token", haToken.text.toString().trim())
                     .apply()
+                val bt = brief.text.toString().trim()
+                if (bt.isNotEmpty() && !Regex("^\\d{1,2}:\\d{2}$").matches(bt)) {
+                    Toast.makeText(this, "Briefing time should look like 07:30", Toast.LENGTH_LONG).show()
+                    prefs.edit().putString("brief_time", "").apply()
+                }
+                Briefing.schedule(this)
                 val newPass = pass.text.toString().trim()
                 if (newPass.equals("off", true)) Passcode.clear(prefs)
                 else if (newPass.isNotEmpty()) Passcode.set(prefs, newPass)
@@ -360,6 +375,15 @@ class MainActivity : AppCompatActivity() {
                 Transcript.clear(this)
                 logView.text = ""
             }
+            .show()
+    }
+
+    private fun showActivity() {
+        AlertDialog.Builder(this)
+            .setTitle("What Jarvis did")
+            .setMessage(ActionLog.recent(this, 40))
+            .setPositiveButton("Close", null)
+            .setNegativeButton("Clear log") { _, _ -> ActionLog.clear(this) }
             .show()
     }
 
@@ -401,6 +425,8 @@ class MainActivity : AppCompatActivity() {
                 Manifest.permission.CALL_PHONE,
                 Manifest.permission.SEND_SMS,
                 Manifest.permission.READ_CONTACTS,
+                Manifest.permission.READ_CALENDAR,
+                Manifest.permission.WRITE_CALENDAR,
             ), 1
         )
     }

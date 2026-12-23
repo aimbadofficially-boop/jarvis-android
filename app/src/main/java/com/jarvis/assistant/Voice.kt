@@ -28,6 +28,10 @@ class Voice(private val ctx: Context) {
     var elevenKey = ""
     var voiceId = ""
 
+    /** A language tag such as "es" for the phone's own voice; null means British English. */
+    @Volatile
+    var language: String? = null
+
     private var tts: TextToSpeech? = null
     private var ttsReady: CompletableDeferred<Boolean>? = null
     private var player: MediaPlayer? = null
@@ -135,6 +139,7 @@ class Voice(private val ctx: Context) {
         if (!ready.await()) return
         suspendCancellableCoroutine<Unit> { c ->
             val engine = tts!!
+            engine.language = language?.let { Locale.forLanguageTag(it) } ?: Locale.UK
             engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                 override fun onStart(utteranceId: String?) {}
                 override fun onDone(utteranceId: String?) {
