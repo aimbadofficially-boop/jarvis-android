@@ -22,11 +22,26 @@ class JarvisAccessibilityService : AccessibilityService() {
         var instance: JarvisAccessibilityService? = null
     }
 
+    private var bubble: BubbleOverlay? = null
+
     override fun onServiceConnected() {
         instance = this
+        applyBubble()
+    }
+
+    /** Shows or hides the floating Jarvis button, following the setting. */
+    fun applyBubble() {
+        val on = getSharedPreferences("jarvis", MODE_PRIVATE).getBoolean("bubble", false)
+        if (on) {
+            val b = bubble ?: BubbleOverlay(this).also { bubble = it }
+            b.show()
+        } else {
+            bubble?.hide()
+        }
     }
 
     override fun onUnbind(intent: Intent?): Boolean {
+        bubble?.hide()
         instance = null
         return super.onUnbind(intent)
     }

@@ -40,3 +40,12 @@ Tap **Background mode** to keep Jarvis listening with the app closed or the scre
 - Keys are stored on the phone in the app's private storage.
 - Android only lets an app start other apps while it is on screen, so multi-step jobs inside other apps rely on Screen control.
 - Debug build, not on the Play Store.
+
+
+## More features
+- **Floating button:** turn it on in Settings (needs Screen control). Tap the J bubble from any app to talk to Jarvis without the wake word. Drag it where you like.
+- **Share to Jarvis:** use Android's Share menu in any app and pick Jarvis to send him a link, text or picture.
+- **Camera:** tap Camera to take a photo; type a question first if you like.
+- **Routines:** say "save a routine called good night that sets my volume to 10 and sets an alarm for 7". Later, say "run good night".
+- **Passcode:** set one in Settings. Calls, texts, emails, file changes and device actions then need it after you say yes.
+- **Smart home:** add your Home Assistant address and token in Settings, or ask Jarvis to save a plug by its web addresses.

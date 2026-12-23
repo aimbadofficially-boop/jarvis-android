@@ -19,9 +19,13 @@ class Brain(
         messages = JSONArray()
     }
 
-    override suspend fun chat(user: String, exec: suspend (String, JSONObject) -> String): String {
+    override suspend fun chat(user: String, exec: suspend (String, JSONObject) -> String, image: String?): String {
         if (messages.length() > 30) messages = JSONArray()
-        messages.put(JSONObject().put("role", "user").put("content", user))
+        val first: Any = if (image == null) user else JSONArray()
+            .put(JSONObject().put("type", "image").put("source", JSONObject()
+                .put("type", "base64").put("media_type", "image/jpeg").put("data", image)))
+            .put(JSONObject().put("type", "text").put("text", user))
+        messages.put(JSONObject().put("role", "user").put("content", first))
         repeat(8) {
             val resp = withContext(Dispatchers.IO) { post() }
             val content = resp.getJSONArray("content")
@@ -90,7 +94,7 @@ class Brain(
 
 /** Anything that can turn a spoken request into a reply, running phone tools along the way. */
 interface Thinker {
-    suspend fun chat(user: String, exec: suspend (String, JSONObject) -> String): String
+    suspend fun chat(user: String, exec: suspend (String, JSONObject) -> String, image: String? = null): String
     fun reset()
 
     companion object {
@@ -136,10 +140,13 @@ class FastRouterBrain(
         messages = fresh()
     }
 
-    override suspend fun chat(user: String, exec: suspend (String, JSONObject) -> String): String {
+    override suspend fun chat(user: String, exec: suspend (String, JSONObject) -> String, image: String?): String {
         if (messages.length() > 32) messages = fresh()
         messages.getJSONObject(0).put("content", system())
-        messages.put(JSONObject().put("role", "user").put("content", user))
+        val first: Any = if (image == null) user else JSONArray()
+            .put(JSONObject().put("type", "text").put("text", user))
+            .put(JSONObject().put("type", "image_url").put("image_url", JSONObject().put("url", "data:image/jpeg;base64,$image")))
+        messages.put(JSONObject().put("role", "user").put("content", first))
         repeat(8) {
             val resp = withContext(Dispatchers.IO) { post() }
             val msg = resp.getJSONArray("choices").getJSONObject(0).getJSONObject("message")

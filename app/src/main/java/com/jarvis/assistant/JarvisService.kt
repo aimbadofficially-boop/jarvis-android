@@ -34,12 +34,18 @@ class JarvisService : Service() {
         private const val CHANNEL = "jarvis_background"
         private const val NOTIF_ID = 42
         private const val ACTION_STOP = "com.jarvis.assistant.STOP"
+        private const val ACTION_LISTEN = "com.jarvis.assistant.LISTEN_NOW"
 
         @Volatile
         var running = false
 
         fun start(ctx: Context) {
             ContextCompat.startForegroundService(ctx, Intent(ctx, JarvisService::class.java))
+        }
+
+        /** Starts listening right away without the wake word (used by the floating button). */
+        fun listenNow(ctx: Context) {
+            ContextCompat.startForegroundService(ctx, Intent(ctx, JarvisService::class.java).setAction(ACTION_LISTEN))
         }
 
         fun stop(ctx: Context) {
@@ -51,6 +57,7 @@ class JarvisService : Service() {
     private lateinit var assistant: Assistant
     private lateinit var listener: Listener
     private var loop: Job? = null
+    private var oneShot = false
     private var wakeLock: PowerManager.WakeLock? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -58,13 +65,21 @@ class JarvisService : Service() {
     override fun onCreate() {
         super.onCreate()
         listener = Listener(this)
-        assistant = Assistant(this) { msg ->
-            log("Jarvis: $msg Say yes or no.")
-            assistant.speak("$msg Say yes or no.")
-            val answer = listener.listenOnce().orEmpty().lowercase()
-            log("You: $answer")
-            listOf("yes", "yeah", "yep", "sure", "go ahead", "do it", "confirm").any { answer.contains(it) }
-        }
+        assistant = Assistant(
+            this,
+            confirm = { msg ->
+                log("Jarvis: $msg Say yes or no.")
+                assistant.speak("$msg Say yes or no.")
+                val answer = listener.listenOnce().orEmpty().lowercase()
+                log("You: $answer")
+                listOf("yes", "yeah", "yep", "sure", "go ahead", "do it", "confirm").any { answer.contains(it) }
+            },
+            askText = { prompt ->
+                // The passcode is never written to the chat log.
+                assistant.speak(prompt)
+                listener.listenOnce()
+            },
+        )
         running = true
     }
 
@@ -84,13 +99,48 @@ class JarvisService : Service() {
                 acquire(12 * 60 * 60 * 1000L)
             }
         }
-        if (loop == null) loop = scope.launch { listenLoop() }
+        val immediate = intent?.action == ACTION_LISTEN
+        if (immediate) {
+            oneShot = oneShot || loop == null
+            loop?.cancel()
+            loop = null
+        }
+        if (loop == null) loop = scope.launch { listenLoop(immediate) }
         return START_STICKY
     }
 
-    private suspend fun listenLoop() {
+    private suspend fun runCommand(command: String) {
+        log("You: $command")
+        update("Working on it…")
+        try {
+            val reply = assistant.ask(command)
+            log("Jarvis: $reply")
+            assistant.speak(reply)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            val msg = "Sorry boss, that didn't work. ${e.message?.take(80).orEmpty()}"
+            log("Jarvis: $msg")
+            assistant.speak(msg)
+        }
+    }
+
+    private suspend fun listenLoop(immediate: Boolean) {
         var misses = 0
+        var now = immediate
         while (scope.isActive) {
+            if (now) {
+                now = false
+                update("Listening…")
+                val c = listener.listenOnce().orEmpty().trim()
+                if (c.isNotEmpty()) runCommand(c)
+                if (oneShot) {
+                    stopSelf()
+                    return
+                }
+                update("Listening for \"Jarvis\"")
+                continue
+            }
             var spoken = 0
             while (spoken < 3) {
                 val note = JarvisNotificationService.pending.poll() ?: break
@@ -130,19 +180,7 @@ class JarvisService : Service() {
                 if (command.isEmpty()) continue
             }
 
-            log("You: $command")
-            update("Working on it…")
-            try {
-                val reply = assistant.ask(command)
-                log("Jarvis: $reply")
-                assistant.speak(reply)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                val msg = "Sorry boss, that didn't work. ${e.message?.take(80).orEmpty()}"
-                log("Jarvis: $msg")
-                assistant.speak(msg)
-            }
+            runCommand(command)
             update("Listening for \"Jarvis\"")
         }
     }
