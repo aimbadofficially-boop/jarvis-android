@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.IBinder
 import android.os.PowerManager
+import android.speech.SpeechRecognizer
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
@@ -33,7 +34,6 @@ class JarvisService : Service() {
         private const val CHANNEL = "jarvis_background"
         private const val NOTIF_ID = 42
         private const val ACTION_STOP = "com.jarvis.assistant.STOP"
-        private val WAKE_WORDS = listOf("jarvis", "jarvas", "jervis", "jarvus", "jarvice")
 
         @Volatile
         var running = false
@@ -100,29 +100,34 @@ class JarvisService : Service() {
             }
             JarvisNotificationService.pending.clear()
             val heard = try {
-                listener.listenOnce()
+                listener.listen()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                null
+                emptyList<String>()
             }
-            if (heard.isNullOrBlank()) {
-                misses++
-                delay(minOf(4000L, 250L * misses))
+            if (heard.isEmpty()) {
+                // Silence is normal, so listen again straight away. Only back off on real errors.
+                val silence = listener.lastError == SpeechRecognizer.ERROR_NO_MATCH ||
+                    listener.lastError == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
+                misses = if (silence) 0 else misses + 1
+                if (misses == 3) listener.problem()?.let {
+                    log("Jarvis: $it")
+                    update(it)
+                }
+                delay(if (silence) 150L else minOf(4000L, 500L * misses))
                 continue
             }
+            if (misses >= 3) update("Listening for \"Jarvis\"")
             misses = 0
 
-            val lower = heard.lowercase()
-            val hit = WAKE_WORDS.map { it to lower.indexOf(it) }.filter { it.second >= 0 }.minByOrNull { it.second }
-                ?: continue
-            var command = heard.substring(hit.second + hit.first.length).trim(' ', ',', '.', '!', '?')
+            var command = WakeWord.command(heard) ?: continue
 
-            if (command.isBlank()) {
+            if (command.isEmpty()) {
                 log("Jarvis: Yes, boss?")
                 assistant.speak("Yes, boss?")
                 command = listener.listenOnce().orEmpty().trim()
-                if (command.isBlank()) continue
+                if (command.isEmpty()) continue
             }
 
             log("You: $command")

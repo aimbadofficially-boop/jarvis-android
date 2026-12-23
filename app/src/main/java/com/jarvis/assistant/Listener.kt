@@ -16,17 +16,39 @@ class Listener(context: Context) {
     private val ctx = context.applicationContext
     private val main = Handler(Looper.getMainLooper())
     private var rec: SpeechRecognizer? = null
+    private var useEnglish = true
+
+    /** The error from the last listen, or 0 if it worked. */
+    var lastError = 0
+        private set
 
     fun available() = SpeechRecognizer.isRecognitionAvailable(ctx)
 
-    /** Returns what was heard, or null if nothing was understood. */
-    suspend fun listenOnce(): String? = suspendCancellableCoroutine { c ->
+    /** A readable reason when listening is broken, or null for ordinary silence. */
+    fun problem(): String? = when (lastError) {
+        SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT, SpeechRecognizer.ERROR_SERVER ->
+            "I can't reach the speech service. Check your internet connection."
+        SpeechRecognizer.ERROR_AUDIO -> "I can't record from the microphone. Another app may be using it."
+        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS ->
+            "Microphone permission is missing for Jarvis or for your phone's speech service."
+        else -> null
+    }
+
+    /** Returns the best guess, or null if nothing was understood. */
+    suspend fun listenOnce(): String? = listen().firstOrNull()
+
+    /** Returns every guess the recognizer made, best first. Empty if nothing was understood. */
+    suspend fun listen(): List<String> = suspendCancellableCoroutine { c ->
         stop()
         val r = SpeechRecognizer.createSpeechRecognizer(ctx)
         rec = r
+        var partial = emptyList<String>()
 
-        fun finish(text: String?) {
-            if (c.isActive) c.resume(text)
+        fun words(b: Bundle?): List<String> =
+            b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty().filter { it.isNotBlank() }
+
+        fun finish(result: List<String>) {
+            if (c.isActive) c.resume(result)
             main.post {
                 if (rec === r) rec = null
                 try { r.destroy() } catch (e: Exception) {}
@@ -40,10 +62,20 @@ class Listener(context: Context) {
             override fun onBufferReceived(buffer: ByteArray?) {}
             override fun onEndOfSpeech() {}
             override fun onEvent(eventType: Int, params: Bundle?) {}
-            override fun onPartialResults(partialResults: Bundle?) {}
-            override fun onError(error: Int) = finish(null)
-            override fun onResults(results: Bundle?) =
-                finish(results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull())
+            override fun onPartialResults(partialResults: Bundle?) {
+                val w = words(partialResults)
+                if (w.isNotEmpty()) partial = w
+            }
+            override fun onError(error: Int) {
+                lastError = if (partial.isEmpty()) error else 0
+                // 12 and 13: English isn't supported or downloaded, so use the phone's language next time.
+                if (error == 12 || error == 13) useEnglish = false
+                finish(partial)
+            }
+            override fun onResults(results: Bundle?) {
+                lastError = 0
+                finish(words(results).ifEmpty { partial })
+            }
         })
         c.invokeOnCancellation {
             main.post {
@@ -51,12 +83,14 @@ class Listener(context: Context) {
                 try { r.destroy() } catch (e: Exception) {}
             }
         }
-        r.startListening(
-            Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1000L)
-                .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 800L)
-        )
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
+            .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1500L)
+            .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1200L)
+        if (useEnglish) intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-US")
+        r.startListening(intent)
     }
 
     fun stop() {

@@ -366,13 +366,22 @@ class MainActivity : AppCompatActivity() {
             return
         }
         assistant.voice.stop()
-        setStatus("listening…")
+        val needsName = handsFree
+        setStatus(if (needsName) "say \"Jarvis\"…" else "listening…")
         talkJob = lifecycleScope.launch {
-            val heard = listener.listenOnce()
-            setStatus("ready")
-            if (!heard.isNullOrBlank()) handle(heard)
+            val heard = listener.listen()
+            var command = if (needsName) WakeWord.command(heard) else heard.firstOrNull()
+            if (command == "") {
+                append("Jarvis: Yes, boss?")
+                assistant.speak("Yes, boss?")
+                command = listener.listenOnce()
+            }
+            val problem = listener.problem()
+            setStatus(problem ?: "ready")
+            if (!command.isNullOrBlank()) handle(command)
             else if (handsFree) {
-                delay(400)
+                if (needsName && heard.isNotEmpty()) setStatus("heard \"${heard.first()}\", say \"Jarvis\" first")
+                delay(if (problem == null) 250L else 2000L)
                 talk()
             }
         }
