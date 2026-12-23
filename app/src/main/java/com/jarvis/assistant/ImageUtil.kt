@@ -13,6 +13,8 @@ import java.io.ByteArrayOutputStream
 object ImageUtil {
     private const val MAX = 1024
 
+    fun toBase64(bmp: Bitmap): String = encode(bmp)
+
     private fun encode(bmp: Bitmap): String {
         val scale = MAX.toFloat() / maxOf(bmp.width, bmp.height)
         val small = if (scale < 1f) Bitmap.createScaledBitmap(bmp, (bmp.width * scale).toInt(), (bmp.height * scale).toInt(), true) else bmp

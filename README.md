@@ -57,3 +57,12 @@ Tap **Background mode** to keep Jarvis listening with the app closed or the scre
 - **Focus and sleep modes:** Do Not Disturb (alarms still ring), brightness, volume, alarm and calming sounds. Android will ask you to allow Do Not Disturb and brightness changes the first time.
 - **Take control:** for big jobs like "find me a pizza place and start the booking". He confirms first, works step by step, and stops before anything is bought or sent. Tap Stop or the floating button to halt him.
 - **Activity log:** "what did you do?" or tap Activity log to see every action he took.
+- **Orb and widget:** the app shows a glowing orb that pulses as Jarvis listens, thinks and speaks. Add the Jarvis widget to your home screen for a one-tap talk button.
+- **Calls:** in background mode he announces who is calling. Say "Jarvis answer" or "Jarvis decline".
+- **WhatsApp:** "message Mom on WhatsApp that I'm late" (contacts need a country code, like +63).
+- **Photos and PDFs:** "find the photo of my dog at the beach", "read page 2 of that PDF in Downloads".
+- **Screen help:** long-press the floating button and Jarvis looks at your screen and offers help.
+- **Updates:** add a read-only GitHub token in Settings and the app will offer new builds from your Releases page.
+- **Backup:** Backup / restore saves your settings, memory, routines and devices to a file.
+- **Offline:** with no internet he still does timers, alarms, flashlight, volume, music controls, the time, battery and opening apps.
+- **Signing:** builds are now signed with a fixed key, so updates install over each other. The first build after this change needs the old one uninstalled first.

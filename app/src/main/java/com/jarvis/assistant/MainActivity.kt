@@ -48,6 +48,31 @@ class MainActivity : AppCompatActivity() {
     private lateinit var listener: Listener
     private var busy = false
     private var photoFile: File? = null
+    private var backupWithKeys = false
+
+    private val exportDoc = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) {
+            try {
+                contentResolver.openOutputStream(uri)?.use { it.write(Backup.export(this, backupWithKeys).toByteArray()) }
+                Toast.makeText(this, "Backup saved", Toast.LENGTH_SHORT).show()
+            } catch (e: Exception) {
+                Toast.makeText(this, "Backup failed: ${e.message}", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    private val importDoc = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            try {
+                val text = contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }.orEmpty()
+                Toast.makeText(this, Backup.import(this, text), Toast.LENGTH_LONG).show()
+                Briefing.schedule(this)
+                JarvisAccessibilityService.instance?.applyBubble()
+            } catch (e: Exception) {
+                Toast.makeText(this, "Couldn't restore that file: ${e.message}", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
     private var photoQuestion = ""
 
     private val takePhoto = registerForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
@@ -69,6 +94,7 @@ class MainActivity : AppCompatActivity() {
         buildUi()
         if (Transcript.all(this).isEmpty()) append("Jarvis: Good to see you, boss. Open Settings and add your keys, then tap Talk. Turn on Background mode and I'll listen for \"Jarvis\" even when the app is closed.")
         if (savedInstanceState == null) handleShare(intent)
+        checkUpdate(false)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -170,6 +196,7 @@ class MainActivity : AppCompatActivity() {
             setTextColor(0xFF6F8FA3.toInt())
         }
         root.addView(statusView)
+        root.addView(OrbView(this).apply { layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(150)) })
 
         logView = TextView(this).apply {
             setTextColor(0xFFD6F3FF.toInt())
@@ -228,6 +255,10 @@ class MainActivity : AppCompatActivity() {
                 Toast.makeText(this, "Stopping", Toast.LENGTH_SHORT).show()
             },
             btn("Activity log") { showActivity() },
+        ))
+        root.addView(row(
+            btn("Backup / restore") { showBackup() },
+            btn("Check for updates") { checkUpdate(true) },
         ))
         setContentView(root)
     }
@@ -321,6 +352,7 @@ class MainActivity : AppCompatActivity() {
         box.addView(bubble)
         val haUrl = field("Home Assistant address (optional), e.g. http://192.168.1.5:8123", "ha_url", false)
         val haToken = field("Home Assistant long-lived access token", "ha_token", true)
+        val ghToken = field("GitHub token for update checks (optional, read-only access to this repo)", "github_token", true)
         val brief = field("Morning briefing time, 24-hour like 07:30 (blank = off)", "brief_time", false)
         val pass = EditText(this).apply {
             hint = if (Passcode.isSet(prefs)) "Passcode is ON. Type a new one to change it, or 'off' to remove it" else "Set a passcode for risky actions (optional)"
@@ -343,6 +375,7 @@ class MainActivity : AppCompatActivity() {
                     .putBoolean("announce_notifs", announce.isChecked)
                     .putBoolean("bubble", bubble.isChecked)
                     .putString("brief_time", brief.text.toString().trim())
+                    .putString("github_token", ghToken.text.toString().trim())
                     .putString("ha_url", haUrl.text.toString().trim())
                     .putString("ha_token", haToken.text.toString().trim())
                     .apply()
@@ -377,6 +410,70 @@ class MainActivity : AppCompatActivity() {
                 logView.text = ""
             }
             .show()
+    }
+
+    private fun showBackup() {
+        AlertDialog.Builder(this)
+            .setTitle("Backup and restore")
+            .setItems(arrayOf("Back up (without keys and passwords)", "Back up (with keys and passwords)", "Restore from a backup file")) { _, which ->
+                if (which == 2) importDoc.launch(arrayOf("application/json", "*/*"))
+                else {
+                    backupWithKeys = which == 1
+                    exportDoc.launch("jarvis-backup.json")
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun checkUpdate(manual: Boolean) {
+        val token = prefs.getString("github_token", "").orEmpty()
+        if (token.isBlank()) {
+            if (manual) Toast.makeText(this, "Add a GitHub token in Settings to check for updates", Toast.LENGTH_LONG).show()
+            return
+        }
+        val now = System.currentTimeMillis()
+        if (!manual && now - prefs.getLong("last_update_check", 0L) < 12 * 3600 * 1000L) return
+        prefs.edit().putLong("last_update_check", now).apply()
+        lifecycleScope.launch {
+            try {
+                val rel = withContext(Dispatchers.IO) { Updater.latest(token) }
+                val mine = Updater.installedBuild(this@MainActivity)
+                if (rel.build > mine && rel.assetUrl != null) {
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle("New Jarvis build")
+                        .setMessage("Build ${rel.build} is ready (you have $mine). Download and install it?")
+                        .setPositiveButton("Install") { _, _ -> downloadUpdate(token, rel.assetUrl) }
+                        .setNegativeButton("Later", null)
+                        .show()
+                } else if (manual) {
+                    Toast.makeText(this@MainActivity, "You're up to date (build $mine)", Toast.LENGTH_SHORT).show()
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (manual) Toast.makeText(this@MainActivity, "Update check failed: ${e.message}", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    private fun downloadUpdate(token: String, assetUrl: String) {
+        if (!packageManager.canRequestPackageInstalls()) {
+            Toast.makeText(this, "Allow Jarvis to install apps, then tap Check for updates again", Toast.LENGTH_LONG).show()
+            startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).setData(Uri.parse("package:$packageName")))
+            return
+        }
+        Toast.makeText(this, "Downloading…", Toast.LENGTH_SHORT).show()
+        lifecycleScope.launch {
+            try {
+                val f = withContext(Dispatchers.IO) { Updater.download(this@MainActivity, token, assetUrl) }
+                Updater.install(this@MainActivity, f)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Toast.makeText(this@MainActivity, "Update failed: ${e.message}", Toast.LENGTH_LONG).show()
+            }
+        }
     }
 
     private fun showActivity() {
@@ -428,6 +525,10 @@ class MainActivity : AppCompatActivity() {
                 Manifest.permission.READ_CONTACTS,
                 Manifest.permission.READ_CALENDAR,
                 Manifest.permission.WRITE_CALENDAR,
+                Manifest.permission.READ_PHONE_STATE,
+                Manifest.permission.READ_CALL_LOG,
+                Manifest.permission.ANSWER_PHONE_CALLS,
+                "android.permission.READ_MEDIA_IMAGES",
             ), 1
         )
     }

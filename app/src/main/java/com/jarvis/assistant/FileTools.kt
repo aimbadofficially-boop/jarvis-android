@@ -18,7 +18,7 @@ object FileTools {
 
     const val NO_ACCESS = "File access isn't enabled. Ask the user to tap Files access in the app and allow it."
 
-    private fun resolve(path: String): File? {
+    fun resolve(path: String): File? {
         val f = if (path.startsWith("/")) File(path) else File(root, path)
         val c = f.canonicalFile
         return if (c.path.startsWith(root.canonicalPath)) c else null

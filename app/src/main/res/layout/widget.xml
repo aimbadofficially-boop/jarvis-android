@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:padding="4dp">
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@drawable/orb_bg"
+        android:gravity="center"
+        android:text="J"
+        android:textColor="#FF04080F"
+        android:textSize="26sp"
+        android:textStyle="bold" />
+</FrameLayout>

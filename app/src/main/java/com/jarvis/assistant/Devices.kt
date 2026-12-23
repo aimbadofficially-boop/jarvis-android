@@ -42,4 +42,8 @@ object Devices {
     }
 
     fun clear(ctx: Context) = save(ctx, JSONObject())
+
+    fun export(ctx: Context): JSONObject = load(ctx)
+
+    fun import(ctx: Context, o: JSONObject) = save(ctx, o)
 }

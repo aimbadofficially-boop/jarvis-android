@@ -44,6 +44,10 @@ object Routines {
 
     fun clear(ctx: Context) = save(ctx, JSONObject())
 
+    fun export(ctx: Context): JSONObject = load(ctx)
+
+    fun import(ctx: Context, o: JSONObject) = save(ctx, o)
+
     fun describe(ctx: Context): String {
         val o = load(ctx)
         return o.keys().asSequence().joinToString("\n") { "• $it: ${o.getString(it)}" }

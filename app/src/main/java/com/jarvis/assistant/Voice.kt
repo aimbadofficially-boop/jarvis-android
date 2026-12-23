@@ -38,7 +38,17 @@ class Voice(private val ctx: Context) {
 
     suspend fun speak(text: String) {
         if (text.isBlank()) return
-        if (elevenKey.isNotBlank() && voiceId.isNotBlank()) {
+        JarvisState.value = "speaking"
+        try {
+            speakInner(text)
+        } finally {
+            JarvisState.value = "idle"
+        }
+    }
+
+    private suspend fun speakInner(text: String) {
+        if (text.isBlank()) return
+        if (elevenKey.isNotBlank() && voiceId.isNotBlank() && Net.online(ctx)) {
             val parts = splitSentences(text)
             var played = 0
             try {

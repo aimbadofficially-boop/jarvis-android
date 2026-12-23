@@ -16,6 +16,7 @@ import android.media.MediaRecorder
 import android.os.IBinder
 import android.os.PowerManager
 import android.speech.SpeechRecognizer
+import android.telephony.TelephonyManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
@@ -40,7 +41,7 @@ class JarvisService : Service() {
         private const val CHANNEL = "jarvis_background"
         private const val NOTIF_ID = 42
         private const val ACTION_STOP = "com.jarvis.assistant.STOP"
-        private const val ACTION_LISTEN = "com.jarvis.assistant.LISTEN_NOW"
+        const val ACTION_LISTEN = "com.jarvis.assistant.LISTEN_NOW"
 
         @Volatile
         var running = false
@@ -77,6 +78,27 @@ class JarvisService : Service() {
     private var oneShot = false
     private var clapMode = false
     private var micWarned = false
+    private val phoneReceiver = object : BroadcastReceiver() {
+        private var last = ""
+        override fun onReceive(c: Context, i: Intent) {
+            val state = i.getStringExtra(TelephonyManager.EXTRA_STATE) ?: return
+            if (state == TelephonyManager.EXTRA_STATE_RINGING) {
+                val canSeeNumber = c.checkSelfPermission(android.Manifest.permission.READ_CALL_LOG) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                val number = i.getStringExtra(TelephonyManager.EXTRA_INCOMING_NUMBER)
+                val hint = " Say Jarvis answer, or Jarvis decline."
+                if (!canSeeNumber && last != state) {
+                    JarvisNotificationService.pending.add("Someone is calling.$hint")
+                } else if (canSeeNumber && number != null && last != "ann:$number") {
+                    val name = PhoneTools.nameForNumber(c, number)
+                    JarvisNotificationService.pending.add((if (name != null) "$name is calling." else "An unknown number is calling.") + hint)
+                    last = "ann:$number"
+                    return
+                }
+            }
+            last = state
+        }
+    }
+
     private val batteryReceiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context?, i: Intent?) {
             JarvisNotificationService.pending.add("Heads up, boss. Your battery is low.")
@@ -105,6 +127,7 @@ class JarvisService : Service() {
             },
         )
         running = true
+        ContextCompat.registerReceiver(this, phoneReceiver, IntentFilter(TelephonyManager.ACTION_PHONE_STATE_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED)
         ContextCompat.registerReceiver(this, batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_LOW), ContextCompat.RECEIVER_NOT_EXPORTED)
     }
 
@@ -382,6 +405,7 @@ class JarvisService : Service() {
         running = false
         clap = false
         try { unregisterReceiver(batteryReceiver) } catch (e: Exception) {}
+        try { unregisterReceiver(phoneReceiver) } catch (e: Exception) {}
         scope.cancel()
         listener.stop()
         assistant.voice.stop()

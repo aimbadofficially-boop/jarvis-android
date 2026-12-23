@@ -40,6 +40,8 @@ object Memory {
 
     fun clear(ctx: Context) = save(ctx, emptyList())
 
+    fun replaceAll(ctx: Context, items: List<String>) = save(ctx, items.map { it.trim() }.filter { it.isNotEmpty() }.takeLast(100))
+
     fun asPrompt(ctx: Context): String {
         val l = all(ctx)
         return if (l.isEmpty()) "" else "\n\nThings the user has told you to remember:\n" + l.joinToString("\n") { "- $it" }

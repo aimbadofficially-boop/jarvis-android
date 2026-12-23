@@ -40,6 +40,7 @@ class Listener(context: Context) {
     /** Returns every guess the recognizer made, best first. Empty if nothing was understood. */
     suspend fun listen(): List<String> = suspendCancellableCoroutine { c ->
         stop()
+        JarvisState.value = "listening"
         val r = SpeechRecognizer.createSpeechRecognizer(ctx)
         rec = r
         var partial = emptyList<String>()
@@ -48,6 +49,7 @@ class Listener(context: Context) {
             b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty().filter { it.isNotBlank() }
 
         fun finish(result: List<String>) {
+            if (JarvisState.value == "listening") JarvisState.value = "idle"
             if (c.isActive) c.resume(result)
             main.post {
                 if (rec === r) rec = null
@@ -90,6 +92,7 @@ class Listener(context: Context) {
             .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1500L)
             .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1200L)
         if (useEnglish) intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-US")
+        if (!Net.online(ctx)) intent.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
         r.startListening(intent)
     }
 
