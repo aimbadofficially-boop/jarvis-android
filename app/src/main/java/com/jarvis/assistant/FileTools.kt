@@ -60,4 +60,51 @@ object FileTools {
         if (text.contains('\u0000')) return "That looks like a binary file (photo, video, app, etc.), so I can't read it as text."
         return UNTRUSTED + text
     }
+
+    // ---- changes (always confirmed by the user first) ----
+
+    fun protectedReason(path: String): String? {
+        val f = resolve(path) ?: return "That path is outside shared storage."
+        if (f.path == root.canonicalPath) return "I won't change the top level of storage."
+        if (f.path.startsWith(File(root, "Android").canonicalPath)) return "I won't touch the Android app data folder."
+        return null
+    }
+
+    fun describe(path: String): String {
+        val f = resolve(path) ?: return "something outside storage"
+        if (!f.exists()) return "a path that doesn't exist"
+        return if (f.isDirectory) "the folder ${f.name} and its ${f.walkTopDown().count { it.isFile }} files"
+        else "the file ${f.name} (${f.length() / 1024} KB)"
+    }
+
+    fun write(path: String, content: String, append: Boolean): String {
+        val f = resolve(path) ?: return "That path is outside shared storage."
+        f.parentFile?.mkdirs()
+        if (append) f.appendText(content) else f.writeText(content)
+        return "Saved ${f.path}."
+    }
+
+    fun makeFolder(path: String): String {
+        val f = resolve(path) ?: return "That path is outside shared storage."
+        return if (f.mkdirs() || f.isDirectory) "Folder ready: ${f.path}" else "Couldn't create that folder."
+    }
+
+    fun move(from: String, to: String): String {
+        val src = resolve(from) ?: return "That path is outside shared storage."
+        val dst = resolve(to) ?: return "That destination is outside shared storage."
+        if (!src.exists()) return "Nothing exists at ${src.path}."
+        if (dst.exists()) return "Something already exists at ${dst.path}."
+        dst.parentFile?.mkdirs()
+        if (src.renameTo(dst)) return "Moved to ${dst.path}."
+        src.copyRecursively(dst)
+        src.deleteRecursively()
+        return "Moved to ${dst.path}."
+    }
+
+    fun delete(path: String): String {
+        val f = resolve(path) ?: return "That path is outside shared storage."
+        if (!f.exists()) return "Nothing exists at ${f.path}."
+        val ok = if (f.isDirectory) f.deleteRecursively() else f.delete()
+        return if (ok) "Deleted ${f.path}." else "Couldn't delete everything. Some files may be protected."
+    }
 }

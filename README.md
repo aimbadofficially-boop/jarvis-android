@@ -19,7 +19,7 @@ A voice assistant that can control your phone. Claude is the brain, and replies 
 - **Web**: Jarvis can search the web and read pages (it won't open local network addresses).
 - **Calls and texts**: Jarvis can call and text your contacts after you confirm each one.
 - **Notification access** lets Jarvis read your notifications. Turn on "Read new notifications aloud" in Settings to hear them in background mode.
-- **Files access** lets Jarvis list, search and read text files in shared storage (read-only).
+- **Files access** lets Jarvis list, search and read text files in shared storage. It can also write, move and delete files, and asks you before each change. Deletes are permanent. It won't touch the top level of storage or the Android app data folder.
 - **Gmail**: add your address and a Google app password in Settings. Jarvis can list, read and send mail over IMAP/SMTP. Sending always asks you first.
 - Email, notification and file text is sent to your AI provider when you ask about it.
 - On a sideloaded app, Android may say "Restricted setting" for Notification access and Screen control. Allow it under App info, then the three-dot menu.
