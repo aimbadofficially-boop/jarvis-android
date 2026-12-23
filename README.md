@@ -13,6 +13,9 @@ A voice assistant that can control your phone. Claude is the brain, and replies 
 3. Tap **Permissions** and allow the ones you want (microphone, calls, texts, contacts).
 4. Tap **Screen control** and turn Jarvis on under Accessibility. This lets it read the screen and tap, type and scroll.
 
+## Background mode
+Tap **Background mode** to keep Jarvis listening with the app closed or the screen off. Say "Jarvis" followed by a request, or just "Jarvis" and wait for "Yes, boss?". A notification with a Stop button shows while it runs. Allow the battery exemption when asked, or Android may stop it. Your phone's speech recognizer may beep each time it starts listening.
+
 ## Notes
 - Calls and texts always ask you to confirm on screen first.
 - Keys are stored on the phone in the app's private storage.
