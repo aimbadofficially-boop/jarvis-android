@@ -14,6 +14,8 @@ A voice assistant that can control your phone. Claude is the brain, and replies 
 4. Tap **Screen control** and turn Jarvis on under Accessibility. This lets it read the screen and tap, type and scroll.
 
 ## More access
+- **Web**: Jarvis can search the web and read pages (it won't open local network addresses).
+- **Calls and texts**: Jarvis can call and text your contacts after you confirm each one.
 - **Notification access** lets Jarvis read your notifications. Turn on "Read new notifications aloud" in Settings to hear them in background mode.
 - **Files access** lets Jarvis list, search and read text files in shared storage (read-only).
 - **Gmail**: add your address and a Google app password in Settings. Jarvis can list, read and send mail over IMAP/SMTP. Sending always asks you first.
