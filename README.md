@@ -49,3 +49,4 @@ Tap **Background mode** to keep Jarvis listening with the app closed or the scre
 - **Routines:** say "save a routine called good night that sets my volume to 10 and sets an alarm for 7". Later, say "run good night".
 - **Passcode:** set one in Settings. Calls, texts, emails, file changes and device actions then need it after you say yes.
 - **Smart home:** add your Home Assistant address and token in Settings, or ask Jarvis to save a plug by its web addresses.
+- **Clap mode:** tap Clap mode, then clap twice and Jarvis answers "Yes, boss?" and listens. It replaces the wake word while it's on, since only one can use the microphone at a time.

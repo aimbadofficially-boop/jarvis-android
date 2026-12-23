@@ -8,6 +8,9 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.media.AudioFormat
+import android.media.AudioRecord
+import android.media.MediaRecorder
 import android.os.IBinder
 import android.os.PowerManager
 import android.speech.SpeechRecognizer
@@ -23,6 +26,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Keeps Jarvis listening while the app is closed or the screen is off.
@@ -39,8 +43,14 @@ class JarvisService : Service() {
         @Volatile
         var running = false
 
-        fun start(ctx: Context) {
-            ContextCompat.startForegroundService(ctx, Intent(ctx, JarvisService::class.java))
+        /** True when the service is waiting for a double clap instead of the word "Jarvis". */
+        @Volatile
+        var clap = false
+
+        fun start(ctx: Context, clapMode: Boolean = false) {
+            ContextCompat.startForegroundService(
+                ctx, Intent(ctx, JarvisService::class.java).putExtra("clap", clapMode)
+            )
         }
 
         /** Starts listening right away without the wake word (used by the floating button). */
@@ -58,6 +68,8 @@ class JarvisService : Service() {
     private lateinit var listener: Listener
     private var loop: Job? = null
     private var oneShot = false
+    private var clapMode = false
+    private var micWarned = false
     private var wakeLock: PowerManager.WakeLock? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -88,9 +100,18 @@ class JarvisService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        if (intent?.hasExtra("clap") == true) {
+            val c = intent.getBooleanExtra("clap", false)
+            if (c != clapMode) {
+                clapMode = c
+                clap = c
+                loop?.cancel()
+                loop = null
+            }
+        }
         createChannel()
         ServiceCompat.startForeground(
-            this, NOTIF_ID, notification("Listening for \"Jarvis\""),
+            this, NOTIF_ID, notification(idleText()),
             ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
         )
         if (wakeLock == null) {
@@ -107,6 +128,56 @@ class JarvisService : Service() {
         }
         if (loop == null) loop = scope.launch { listenLoop(immediate) }
         return START_STICKY
+    }
+
+    private fun idleText() = if (clapMode) "Listening for a double clap" else "Listening for \"Jarvis\""
+
+    /** Waits until the user claps twice in a row. Short, sharp, loud sounds count; speech and music don't. */
+    private suspend fun waitForClap() = withContext(Dispatchers.IO) {
+        val rate = 16000
+        val frame = rate / 50
+        val minBuf = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+        val rec = AudioRecord(
+            MediaRecorder.AudioSource.MIC, rate, AudioFormat.CHANNEL_IN_MONO,
+            AudioFormat.ENCODING_PCM_16BIT, maxOf(minBuf, frame * 8)
+        )
+        if (rec.state != AudioRecord.STATE_INITIALIZED) {
+            rec.release()
+            throw IllegalStateException("The microphone isn't available.")
+        }
+        val buf = ShortArray(frame)
+        try {
+            rec.startRecording()
+            var noise = 600.0
+            var inEvent = false
+            var eventStart = 0L
+            var firstClap = 0L
+            while (isActive) {
+                val n = rec.read(buf, 0, frame)
+                if (n <= 0) continue
+                var sum = 0.0
+                for (k in 0 until n) sum += buf[k] * buf[k].toDouble()
+                val rms = Math.sqrt(sum / n)
+                val now = System.currentTimeMillis()
+                val loud = rms > maxOf(2500.0, noise * 5)
+                if (loud && !inEvent) {
+                    inEvent = true
+                    eventStart = now
+                } else if (!loud && inEvent) {
+                    inEvent = false
+                    if (now - eventStart <= 220) {
+                        val gap = eventStart - firstClap
+                        if (firstClap != 0L && gap in 150L..900L) return@withContext
+                        firstClap = eventStart
+                    }
+                }
+                if (!inEvent) noise = noise * 0.98 + rms * 0.02
+                if (firstClap != 0L && !inEvent && now - firstClap > 1000) firstClap = 0L
+            }
+        } finally {
+            try { rec.stop() } catch (e: Exception) {}
+            rec.release()
+        }
     }
 
     private suspend fun runCommand(command: String) {
@@ -138,7 +209,29 @@ class JarvisService : Service() {
                     stopSelf()
                     return
                 }
-                update("Listening for \"Jarvis\"")
+                update(idleText())
+                continue
+            }
+            if (clapMode) {
+                update(idleText())
+                try {
+                    waitForClap()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    if (!micWarned) {
+                        micWarned = true
+                        log("Jarvis: I can't use the microphone for clap detection right now.")
+                    }
+                    delay(5000)
+                    continue
+                }
+                micWarned = false
+                log("Jarvis: Yes, boss?")
+                assistant.speak("Yes, boss?")
+                update("Listening…")
+                val c = listener.listenOnce().orEmpty().trim()
+                if (c.isNotEmpty()) runCommand(c)
                 continue
             }
             var spoken = 0
@@ -168,7 +261,7 @@ class JarvisService : Service() {
                 delay(if (silence) 150L else minOf(4000L, 500L * misses))
                 continue
             }
-            if (misses >= 3) update("Listening for \"Jarvis\"")
+            if (misses >= 3) update(idleText())
             misses = 0
 
             var command = WakeWord.command(heard) ?: continue
@@ -181,7 +274,7 @@ class JarvisService : Service() {
             }
 
             runCommand(command)
-            update("Listening for \"Jarvis\"")
+            update(idleText())
         }
     }
 
@@ -217,6 +310,7 @@ class JarvisService : Service() {
 
     override fun onDestroy() {
         running = false
+        clap = false
         scope.cancel()
         listener.stop()
         assistant.voice.stop()

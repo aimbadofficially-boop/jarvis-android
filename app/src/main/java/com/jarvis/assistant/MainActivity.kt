@@ -39,6 +39,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var statusView: TextView
     private lateinit var input: EditText
     private lateinit var bgBtn: Button
+    private lateinit var clapBtn: Button
     private lateinit var handsFreeBtn: Button
     private var handsFree = false
     private var talkJob: Job? = null
@@ -204,7 +205,8 @@ class MainActivity : AppCompatActivity() {
         handsFreeBtn = btn("Hands-free: off") { toggleHandsFree() }
         bgBtn = btn("Background mode: off") { toggleBackground() }
         root.addView(row(btn("🎙 Talk") { talk() }, handsFreeBtn))
-        root.addView(row(bgBtn))
+        clapBtn = btn("Clap mode: off") { toggleClap() }
+        root.addView(row(bgBtn, clapBtn))
         root.addView(row(
             btn("Settings") { showSettings() },
             btn("Permissions") { askPermissions() },
@@ -235,7 +237,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateBgButton() {
-        bgBtn.text = if (JarvisService.running) "Background mode: on" else "Background mode: off"
+        val wake = JarvisService.running && !JarvisService.clap
+        bgBtn.text = if (wake) "Background mode: on" else "Background mode: off"
+        clapBtn.text = if (JarvisService.running && JarvisService.clap) "Clap mode: on" else "Clap mode: off"
     }
 
     private fun showSettings() {
@@ -427,11 +431,24 @@ class MainActivity : AppCompatActivity() {
     // ---------------- background mode ----------------
 
     private fun toggleBackground() {
-        if (JarvisService.running) {
+        if (JarvisService.running && !JarvisService.clap) {
             JarvisService.stop(this)
-            bgBtn.text = "Background mode: off"
+            updateBgButton()
             return
         }
+        startListening(false)
+    }
+
+    private fun toggleClap() {
+        if (JarvisService.running && JarvisService.clap) {
+            JarvisService.stop(this)
+            updateBgButton()
+            return
+        }
+        startListening(true)
+    }
+
+    private fun startListening(clap: Boolean) {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             askPermissions()
             Toast.makeText(this, "Allow the microphone, then tap Background mode again", Toast.LENGTH_LONG).show()
@@ -457,9 +474,15 @@ class MainActivity : AppCompatActivity() {
         talkJob?.cancel()
         listener.stop()
         handsFreeBtn.text = "Hands-free: off"
-        JarvisService.start(this)
-        bgBtn.text = "Background mode: on"
-        Toast.makeText(this, "Say \"Jarvis\" followed by what you need", Toast.LENGTH_LONG).show()
+        JarvisService.start(this, clap)
+        JarvisService.running = true
+        JarvisService.clap = clap
+        updateBgButton()
+        Toast.makeText(
+            this,
+            if (clap) "Clap twice, then say what you need" else "Say \"Jarvis\" followed by what you need",
+            Toast.LENGTH_LONG
+        ).show()
     }
 
     // ---------------- talking ----------------
