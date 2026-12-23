@@ -22,6 +22,8 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -34,6 +36,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var statusView: TextView
     private lateinit var input: EditText
     private lateinit var bgBtn: Button
+    private lateinit var handsFreeBtn: Button
+    private var handsFree = false
+    private var talkJob: Job? = null
 
     private lateinit var assistant: Assistant
     private lateinit var listener: Listener
@@ -125,8 +130,10 @@ class MainActivity : AppCompatActivity() {
         }
         root.addView(row(input, send))
 
+        handsFreeBtn = btn("Hands-free: off") { toggleHandsFree() }
         bgBtn = btn("Background mode: off") { toggleBackground() }
-        root.addView(row(btn("🎙 Talk") { talk() }, bgBtn))
+        root.addView(row(btn("🎙 Talk") { talk() }, handsFreeBtn))
+        root.addView(row(bgBtn))
         root.addView(row(
             btn("Settings") { showSettings() },
             btn("Permissions") { askPermissions() },
@@ -303,6 +310,10 @@ class MainActivity : AppCompatActivity() {
                 // not available on this phone; carry on
             }
         }
+        handsFree = false
+        talkJob?.cancel()
+        listener.stop()
+        handsFreeBtn.text = "Hands-free: off"
         JarvisService.start(this)
         bgBtn.text = "Background mode: on"
         Toast.makeText(this, "Say \"Jarvis\" followed by what you need", Toast.LENGTH_LONG).show()
@@ -326,10 +337,30 @@ class MainActivity : AppCompatActivity() {
         }
         assistant.voice.stop()
         setStatus("listening…")
-        lifecycleScope.launch {
+        talkJob = lifecycleScope.launch {
             val heard = listener.listenOnce()
             setStatus("ready")
             if (!heard.isNullOrBlank()) handle(heard)
+            else if (handsFree) {
+                delay(400)
+                talk()
+            }
+        }
+    }
+
+    private fun toggleHandsFree() {
+        if (JarvisService.running) {
+            Toast.makeText(this, "Background mode is on. Turn it off to use Hands-free.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        handsFree = !handsFree
+        handsFreeBtn.text = if (handsFree) "Hands-free: on" else "Hands-free: off"
+        if (handsFree) {
+            talk()
+        } else {
+            talkJob?.cancel()
+            listener.stop()
+            setStatus("ready")
         }
     }
 
@@ -356,6 +387,7 @@ class MainActivity : AppCompatActivity() {
             } finally {
                 busy = false
                 setStatus("ready")
+                if (handsFree) talk()
             }
         }
     }

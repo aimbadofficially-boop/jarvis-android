@@ -24,6 +24,9 @@ A voice assistant that can control your phone. Claude is the brain, and replies 
 - Email, notification and file text is sent to your AI provider when you ask about it.
 - On a sideloaded app, Android may say "Restricted setting" for Notification access and Screen control. Allow it under App info, then the three-dot menu.
 
+## Hands-free
+Tap **Hands-free** and Jarvis keeps listening while the app is open, answering each thing you say with no wake word needed.
+
 ## Background mode
 Tap **Background mode** to keep Jarvis listening with the app closed or the screen off. Say "Jarvis" followed by a request, or just "Jarvis" and wait for "Yes, boss?". A notification with a Stop button shows while it runs. Allow the battery exemption when asked, or Android may stop it. Your phone's speech recognizer may beep each time it starts listening.
 
