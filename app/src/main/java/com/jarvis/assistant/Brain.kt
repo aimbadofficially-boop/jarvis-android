@@ -89,8 +89,8 @@ interface Thinker {
     fun reset()
 }
 
-/** Same job as Brain, but through OpenRouter (OpenAI-style chat completions). */
-class OpenRouterBrain(
+/** Same job as Brain, but through FastRouter (OpenAI-style chat completions). */
+class FastRouterBrain(
     private val apiKey: String,
     private val model: String,
     private val system: String,
@@ -156,21 +156,41 @@ class OpenRouterBrain(
             .put("max_tokens", 1024)
             .put("tools", tools)
             .put("messages", messages)
-        val conn = URL("https://openrouter.ai/api/v1/chat/completions").openConnection() as HttpURLConnection
+        val conn = URL(FastRouter.BASE + "/chat/completions").openConnection() as HttpURLConnection
         conn.requestMethod = "POST"
         conn.connectTimeout = 15000
         conn.readTimeout = 60000
         conn.doOutput = true
         conn.setRequestProperty("Authorization", "Bearer $apiKey")
         conn.setRequestProperty("content-type", "application/json")
-        conn.setRequestProperty("X-Title", "Jarvis")
         conn.outputStream.use { it.write(body.toString().toByteArray()) }
         val code = conn.responseCode
         val stream = if (code in 200..299) conn.inputStream else conn.errorStream
         val text = stream.bufferedReader().use { it.readText() }
-        if (code !in 200..299) throw Exception("OpenRouter error $code: ${text.take(200)}")
+        if (code !in 200..299) throw Exception("FastRouter error $code: ${text.take(200)}")
         val json = JSONObject(text)
-        if (json.has("error")) throw Exception("OpenRouter: ${json.getJSONObject("error").optString("message").take(200)}")
+        if (json.has("error")) throw Exception("FastRouter: ${json.getJSONObject("error").optString("message").take(200)}")
         return json
+    }
+}
+
+object FastRouter {
+    const val BASE = "https://go.fastrouter.ai/api/v1"
+
+    /** Asks FastRouter which models this key can use. Call from a background thread. */
+    fun listModels(apiKey: String): List<String> {
+        val conn = URL("$BASE/models").openConnection() as HttpURLConnection
+        conn.connectTimeout = 15000
+        conn.readTimeout = 30000
+        conn.setRequestProperty("Authorization", "Bearer $apiKey")
+        val code = conn.responseCode
+        val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+        val text = stream.bufferedReader().use { it.readText() }
+        if (code !in 200..299) throw Exception("FastRouter error $code: ${text.take(150)}")
+        val data = JSONObject(text).getJSONArray("data")
+        val ids = ArrayList<String>()
+        for (i in 0 until data.length()) ids.add(data.getJSONObject(i).getString("id"))
+        ids.sort()
+        return ids
     }
 }

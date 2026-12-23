@@ -173,14 +173,45 @@ class MainActivity : AppCompatActivity() {
             return e
         }
         val claudeKey = field("Anthropic API key", "anthropic", true)
-        val orKey = field("OpenRouter API key", "openrouter", true)
-        val orModel = field("OpenRouter model (openrouter/free lets OpenRouter pick)", "or_model", false, DEFAULT_OR_MODEL)
-        if (orModel.text.toString() == OLD_OR_MODEL) orModel.setText(DEFAULT_OR_MODEL)
-        val useOr = CheckBox(this).apply {
-            text = "Use OpenRouter instead of Anthropic"
-            isChecked = prefs.getBoolean("use_or", false)
+        val frKey = field("FastRouter API key", "fastrouter", true)
+        val frModel = field("FastRouter model (type one, or use the button below)", "fr_model", false)
+        val pick = Button(this).apply {
+            text = "Choose model from list"
+            isAllCaps = false
+            setOnClickListener {
+                val k = frKey.text.toString().trim()
+                if (k.isEmpty()) {
+                    Toast.makeText(this@MainActivity, "Enter your FastRouter API key first", Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                text = "Loading models…"
+                lifecycleScope.launch {
+                    try {
+                        val models = withContext(Dispatchers.IO) { FastRouter.listModels(k) }
+                        text = "Choose model from list"
+                        if (models.isEmpty()) {
+                            Toast.makeText(this@MainActivity, "No models returned", Toast.LENGTH_LONG).show()
+                        } else {
+                            AlertDialog.Builder(this@MainActivity)
+                                .setTitle("Choose a model")
+                                .setItems(models.toTypedArray()) { _, i -> frModel.setText(models[i]) }
+                                .show()
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        text = "Choose model from list"
+                        Toast.makeText(this@MainActivity, "Couldn't load models: ${e.message}", Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
         }
-        box.addView(useOr)
+        box.addView(pick)
+        val useFr = CheckBox(this).apply {
+            text = "Use FastRouter instead of Anthropic"
+            isChecked = prefs.getBoolean("use_fr", false)
+        }
+        box.addView(useFr)
         val elevenKey = field("ElevenLabs API key (optional, for the Jarvis-style voice)", "eleven", true)
         val voiceId = field("ElevenLabs voice ID", "voice_id", false, DEFAULT_VOICE_ID)
         AlertDialog.Builder(this)
@@ -189,9 +220,9 @@ class MainActivity : AppCompatActivity() {
             .setPositiveButton("Save") { _, _ ->
                 prefs.edit()
                     .putString("anthropic", claudeKey.text.toString().trim())
-                    .putString("openrouter", orKey.text.toString().trim())
-                    .putString("or_model", orModel.text.toString().trim())
-                    .putBoolean("use_or", useOr.isChecked)
+                    .putString("fastrouter", frKey.text.toString().trim())
+                    .putString("fr_model", frModel.text.toString().trim())
+                    .putBoolean("use_fr", useFr.isChecked)
                     .putString("eleven", elevenKey.text.toString().trim())
                     .putString("voice_id", voiceId.text.toString().trim())
                     .apply()
@@ -267,18 +298,22 @@ class MainActivity : AppCompatActivity() {
     // ---------------- thinking ----------------
 
     private fun getBrain(): Thinker? {
-        val useOr = prefs.getBoolean("use_or", false)
-        val key = prefs.getString(if (useOr) "openrouter" else "anthropic", "").orEmpty()
-        val savedModel = prefs.getString("or_model", DEFAULT_OR_MODEL).orEmpty()
-        val model = if (savedModel.isBlank() || savedModel == OLD_OR_MODEL) DEFAULT_OR_MODEL else savedModel
+        val useFr = prefs.getBoolean("use_fr", false)
+        val key = prefs.getString(if (useFr) "fastrouter" else "anthropic", "").orEmpty()
+        val model = prefs.getString("fr_model", "").orEmpty()
         if (key.isBlank()) {
             Toast.makeText(this, "Add your API key first", Toast.LENGTH_LONG).show()
             showSettings()
             return null
         }
-        val id = "$useOr|$key|$model"
+        if (useFr && model.isBlank()) {
+            Toast.makeText(this, "Choose a FastRouter model in Settings first", Toast.LENGTH_LONG).show()
+            showSettings()
+            return null
+        }
+        val id = "$useFr|$key|$model"
         if (brain == null || brainKey != id) {
-            brain = if (useOr) OpenRouterBrain(key, model, system, toolList()) else Brain(key, system, toolList())
+            brain = if (useFr) FastRouterBrain(key, model, system, toolList()) else Brain(key, system, toolList())
             brainKey = id
         }
         voice.elevenKey = prefs.getString("eleven", "").orEmpty()
@@ -386,7 +421,5 @@ class MainActivity : AppCompatActivity() {
 
     companion object {
         const val DEFAULT_VOICE_ID = "BFfQYgwGXmqy3x25cQyc"
-        const val DEFAULT_OR_MODEL = "openrouter/free"
-        const val OLD_OR_MODEL = "prime-intellect/intellect-4:free"
     }
 }
