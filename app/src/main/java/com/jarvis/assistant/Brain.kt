@@ -175,7 +175,7 @@ class FastRouterBrain(
 }
 
 object FastRouter {
-    const val BASE = "https://go.fastrouter.ai/api/v1"
+    const val BASE = "https://api.fastrouter.ai/api/v1"
 
     /** Asks FastRouter which models this key can use. Call from a background thread. */
     fun listModels(apiKey: String): List<String> {
