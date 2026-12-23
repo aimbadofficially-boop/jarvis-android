@@ -2,7 +2,13 @@ package com.jarvis.assistant
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
+import android.graphics.Bitmap
 import android.graphics.Path
+import android.util.Base64
+import android.view.Display
+import kotlinx.coroutines.suspendCancellableCoroutine
+import java.io.ByteArrayOutputStream
+import kotlin.coroutines.resume
 import android.content.Intent
 import android.os.Bundle
 import android.view.accessibility.AccessibilityEvent
@@ -27,6 +33,35 @@ class JarvisAccessibilityService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
     override fun onInterrupt() {}
+
+    /** Takes a screenshot and returns it as a small base64 JPEG, or null if the phone refuses (Android 11+ only). */
+    suspend fun screenshotBase64(): String? {
+        if (android.os.Build.VERSION.SDK_INT < 30) return null
+        val bmp: Bitmap? = suspendCancellableCoroutine { c ->
+            try {
+                takeScreenshot(Display.DEFAULT_DISPLAY, mainExecutor, object : TakeScreenshotCallback {
+                    override fun onSuccess(result: ScreenshotResult) {
+                        val hw = Bitmap.wrapHardwareBuffer(result.hardwareBuffer, result.colorSpace)
+                        val soft = hw?.copy(Bitmap.Config.ARGB_8888, false)
+                        result.hardwareBuffer.close()
+                        if (c.isActive) c.resume(soft)
+                    }
+
+                    override fun onFailure(errorCode: Int) {
+                        if (c.isActive) c.resume(null)
+                    }
+                })
+            } catch (e: Exception) {
+                if (c.isActive) c.resume(null)
+            }
+        }
+        if (bmp == null) return null
+        val scale = 900f / maxOf(bmp.width, bmp.height)
+        val small = if (scale < 1f) Bitmap.createScaledBitmap(bmp, (bmp.width * scale).toInt(), (bmp.height * scale).toInt(), true) else bmp
+        val out = ByteArrayOutputStream()
+        small.compress(Bitmap.CompressFormat.JPEG, 60, out)
+        return Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+    }
 
     fun readScreen(): String {
         val root = rootInActiveWindow ?: return "No screen content available."

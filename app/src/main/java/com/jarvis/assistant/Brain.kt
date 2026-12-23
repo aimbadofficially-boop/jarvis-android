@@ -37,11 +37,16 @@ class Brain(
                     } catch (e: Exception) {
                         "Error: ${e.message}"
                     }
+                    val (img, txt) = Thinker.split(out)
+                    val body: Any = if (img == null) txt else JSONArray()
+                        .put(JSONObject().put("type", "image").put("source", JSONObject()
+                            .put("type", "base64").put("media_type", "image/jpeg").put("data", img)))
+                        .put(JSONObject().put("type", "text").put("text", txt))
                     results.put(
                         JSONObject()
                             .put("type", "tool_result")
                             .put("tool_use_id", block.getString("id"))
-                            .put("content", out)
+                            .put("content", body)
                     )
                 }
             }
@@ -87,6 +92,19 @@ class Brain(
 interface Thinker {
     suspend fun chat(user: String, exec: suspend (String, JSONObject) -> String): String
     fun reset()
+
+    companion object {
+        /** A tool result carrying a screenshot looks like IMG + base64 + IMG + text. */
+        const val IMG = "\u0000IMG\u0000"
+
+        fun split(out: String): Pair<String?, String> {
+            if (!out.startsWith(IMG)) return Pair(null, out)
+            val rest = out.removePrefix(IMG)
+            val end = rest.indexOf(IMG)
+            if (end < 0) return Pair(null, out)
+            return Pair(rest.substring(0, end), rest.substring(end + IMG.length))
+        }
+    }
 }
 
 /** Same job as Brain, but through FastRouter (OpenAI-style chat completions). */
@@ -131,6 +149,7 @@ class FastRouterBrain(
                 val text = msg.optString("content", "").trim()
                 return if (text.isBlank() || text == "null") "Done." else text
             }
+            var pendingImage: String? = null
             for (i in 0 until calls.length()) {
                 val call = calls.getJSONObject(i)
                 val fn = call.getJSONObject("function")
@@ -140,11 +159,20 @@ class FastRouterBrain(
                 } catch (e: Exception) {
                     "Error: ${e.message}"
                 }
+                val (img, txt) = Thinker.split(out)
+                if (img != null) pendingImage = img
                 messages.put(
                     JSONObject()
                         .put("role", "tool")
                         .put("tool_call_id", call.getString("id"))
-                        .put("content", out)
+                        .put("content", if (img != null) "Screenshot taken; it is attached in the next message." else txt)
+                )
+            }
+            pendingImage?.let { img ->
+                messages.put(
+                    JSONObject().put("role", "user").put("content", JSONArray()
+                        .put(JSONObject().put("type", "text").put("text", "Here is the screenshot you asked for."))
+                        .put(JSONObject().put("type", "image_url").put("image_url", JSONObject().put("url", "data:image/jpeg;base64,$img"))))
                 )
             }
         }
