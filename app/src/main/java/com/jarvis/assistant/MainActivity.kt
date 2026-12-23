@@ -433,6 +433,8 @@ class MainActivity : AppCompatActivity() {
     private fun toggleBackground() {
         if (JarvisService.running && !JarvisService.clap) {
             JarvisService.stop(this)
+            JarvisService.running = false
+            JarvisService.clap = false
             updateBgButton()
             return
         }
@@ -442,6 +444,8 @@ class MainActivity : AppCompatActivity() {
     private fun toggleClap() {
         if (JarvisService.running && JarvisService.clap) {
             JarvisService.stop(this)
+            JarvisService.running = false
+            JarvisService.clap = false
             updateBgButton()
             return
         }
