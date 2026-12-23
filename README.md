@@ -14,6 +14,8 @@ A voice assistant that can control your phone. Claude is the brain, and replies 
 4. Tap **Screen control** and turn Jarvis on under Accessibility. This lets it read the screen and tap, type and scroll.
 
 ## More access
+- **Notifications and reminders**: Jarvis can post notifications to you and set reminders.
+- **Wi-Fi devices**: Jarvis can scan your network, send HTTP requests to devices (smart plugs, lights, Home Assistant and similar) and wake computers with Wake-on-LAN. It asks before every request.
 - **Web**: Jarvis can search the web and read pages (it won't open local network addresses).
 - **Calls and texts**: Jarvis can call and text your contacts after you confirm each one.
 - **Notification access** lets Jarvis read your notifications. Turn on "Read new notifications aloud" in Settings to hear them in background mode.
