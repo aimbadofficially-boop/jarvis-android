@@ -39,6 +39,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var statusView: TextView
     private lateinit var input: EditText
     private lateinit var listenBtn: Button
+    private lateinit var avatarBox: android.widget.FrameLayout
+    private var shownLook = ""
     private var talkJob: Job? = null
 
     private lateinit var assistant: Assistant
@@ -193,7 +195,11 @@ class MainActivity : AppCompatActivity() {
             setTextColor(0xFF6F8FA3.toInt())
         }
         root.addView(statusView)
-        root.addView(OrbView(this).apply { layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(150)) })
+        avatarBox = android.widget.FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(200))
+        }
+        root.addView(avatarBox)
+        applyLook()
 
         logView = TextView(this).apply {
             setTextColor(0xFFD6F3FF.toInt())
@@ -251,7 +257,18 @@ class MainActivity : AppCompatActivity() {
         statusView.text = s
     }
 
+    /** Shows the hologram face or the orb, depending on the saved look. */
+    private fun applyLook() {
+        val look = prefs.getString("look", "face").orEmpty()
+        if (look == shownLook) return
+        shownLook = look
+        avatarBox.removeAllViews()
+        val v = if (look == "orb") OrbView(this) else FaceView(this)
+        avatarBox.addView(v, android.widget.FrameLayout.LayoutParams(-1, -1))
+    }
+
     private fun updateBgButton() {
+        applyLook()
         listenBtn.text = if (JarvisService.running) "Listening: on" else "Listening: off"
         if (!busy) {
             setStatus(
