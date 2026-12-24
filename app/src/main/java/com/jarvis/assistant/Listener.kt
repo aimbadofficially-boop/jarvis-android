@@ -38,17 +38,19 @@ class Listener(context: Context) {
     suspend fun listenOnce(): String? = listen().firstOrNull()
 
     /** Returns every guess the recognizer made, best first. Empty if nothing was understood. */
-    suspend fun listen(): List<String> = suspendCancellableCoroutine { c ->
+    suspend fun listen(onLevel: ((Float, Boolean) -> Unit)? = null): List<String> = suspendCancellableCoroutine { c ->
         stop()
         JarvisState.value = "listening"
         val r = SpeechRecognizer.createSpeechRecognizer(ctx)
         rec = r
         var partial = emptyList<String>()
+        var speechSeen = false
 
         fun words(b: Bundle?): List<String> =
             b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty().filter { it.isNotBlank() }
 
         fun finish(result: List<String>) {
+            currentFinish = null
             if (JarvisState.value == "listening") JarvisState.value = "idle"
             if (c.isActive) c.resume(result)
             main.post {
@@ -59,14 +61,17 @@ class Listener(context: Context) {
 
         r.setRecognitionListener(object : RecognitionListener {
             override fun onReadyForSpeech(params: Bundle?) {}
-            override fun onBeginningOfSpeech() {}
-            override fun onRmsChanged(rmsdB: Float) {}
+            override fun onBeginningOfSpeech() { speechSeen = true }
+            override fun onRmsChanged(rmsdB: Float) { onLevel?.invoke(rmsdB, speechSeen) }
             override fun onBufferReceived(buffer: ByteArray?) {}
             override fun onEndOfSpeech() {}
             override fun onEvent(eventType: Int, params: Bundle?) {}
             override fun onPartialResults(partialResults: Bundle?) {
                 val w = words(partialResults)
-                if (w.isNotEmpty()) partial = w
+                if (w.isNotEmpty()) {
+                    partial = w
+                    speechSeen = true
+                }
             }
             override fun onError(error: Int) {
                 lastError = if (partial.isEmpty()) error else 0
@@ -79,6 +84,7 @@ class Listener(context: Context) {
                 finish(words(results).ifEmpty { partial })
             }
         })
+        currentFinish = { finish(it) }
         c.invokeOnCancellation {
             main.post {
                 if (rec === r) rec = null
@@ -94,6 +100,13 @@ class Listener(context: Context) {
         if (useEnglish) intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-US")
         if (!Net.online(ctx)) intent.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
         r.startListening(intent)
+    }
+
+    private var currentFinish: ((List<String>) -> Unit)? = null
+
+    /** Ends the current listen right away with no result (used when a clap is heard). Call from the main thread. */
+    fun interrupt() {
+        currentFinish?.invoke(emptyList())
     }
 
     fun stop() {

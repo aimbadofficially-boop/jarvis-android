@@ -58,12 +58,52 @@ object WebTools {
         return UNTRUSTED + text.take(6000)
     }
 
+    /** Searches the web, trying DuckDuckGo first and Wikipedia if that is blocked. */
     fun search(query: String): String {
         if (query.isBlank()) return "Give me something to search for."
+        val first = try { duck(query) } catch (e: Exception) { null }
+        if (first != null) return first
+        val wiki = try { wikipedia(query) } catch (e: Exception) { null }
+        return wiki ?: "Web search isn't working right now (no results and no answer from Wikipedia). Check the phone's internet connection."
+    }
+
+    private fun wikipedia(query: String): String? {
+        val json = download("https://en.wikipedia.org/w/api.php?action=query&list=search&format=json&srlimit=5&srsearch=" + URLEncoder.encode(query, "UTF-8"), 200_000)
+        val items = org.json.JSONObject(json).getJSONObject("query").getJSONArray("search")
+        if (items.length() == 0) return null
+        val sb = StringBuilder(UNTRUSTED).append("(Wikipedia results)\n")
+        for (i in 0 until items.length()) {
+            val o = items.getJSONObject(i)
+            val title = o.getString("title")
+            sb.append(title).append(" - https://en.wikipedia.org/wiki/").append(URLEncoder.encode(title.replace(' ', '_'), "UTF-8")).append('\n')
+            sb.append("  ").append(clean(o.optString("snippet")).take(220)).append('\n')
+        }
+        return sb.toString()
+    }
+
+    /** Current weather for a place, from wttr.in. */
+    fun weather(place: String): String {
+        val t = download("https://wttr.in/" + URLEncoder.encode(place.trim(), "UTF-8").replace("+", "%20") + "?format=%l:+%C,+%t+(feels+%f),+wind+%w,+humidity+%h", 20_000).trim()
+        return UNTRUSTED + t.take(300)
+    }
+
+    /** Recent headlines on a topic, from Google News. */
+    fun news(query: String): String {
+        val xml = download("https://news.google.com/rss/search?hl=en&q=" + URLEncoder.encode(query, "UTF-8"), 300_000)
+        val items = Regex("(?s)<item>.*?<title>(.*?)</title>.*?<link>(.*?)</link>.*?(?:<pubDate>(.*?)</pubDate>)?.*?</item>").findAll(xml).take(6).toList()
+        if (items.isEmpty()) return "No news found for that."
+        val sb = StringBuilder(UNTRUSTED)
+        for (m in items) {
+            sb.append(clean(m.groupValues[1].replace("<![CDATA[", "").replace("]]>", ""))).append(" - ").append(m.groupValues[3].ifBlank { "" }).append('\n')
+        }
+        return sb.toString()
+    }
+
+    private fun duck(query: String): String? {
         val html = download("https://html.duckduckgo.com/html/?q=" + URLEncoder.encode(query, "UTF-8"), 400_000)
         val links = Regex("(?s)<a[^>]*class=\"[^\"]*result__a[^\"]*\"[^>]*href=\"([^\"]+)\"[^>]*>(.*?)</a>").findAll(html).toList()
         val snippets = Regex("(?s)<a[^>]*class=\"[^\"]*result__snippet[^\"]*\"[^>]*>(.*?)</a>").findAll(html).toList()
-        if (links.isEmpty()) return "The search returned nothing. The search page may have changed or blocked the request."
+        if (links.isEmpty()) return null
         val sb = StringBuilder(UNTRUSTED)
         for ((idx, m) in links.take(6).withIndex()) {
             var href = m.groupValues[1].replace("&amp;", "&")

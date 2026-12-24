@@ -9,7 +9,7 @@ A voice assistant that can control your phone. Claude is the brain, and replies 
 
 ## Set it up
 1. Open Jarvis, tap **Settings**, and paste an Anthropic API key (console.anthropic.com), or a FastRouter key (fastrouter.ai). For FastRouter, tick "Use FastRouter instead of Anthropic" and tap "Choose model from list" to pick a model.
-2. Optional: paste an ElevenLabs API key for the nicer voice. Without it, the phone's own British voice is used.
+2. Optional: paste a Fish Audio API key for the Jarvis voice (free models work) and for voice recognition. Without it, the phone's own voice is used. Use "Find a voice" in Settings to pick another.
 3. Tap **Permissions** and allow the ones you want (microphone, calls, texts, contacts).
 4. Tap **Screen control** and turn Jarvis on under Accessibility. This lets it read the screen and tap, type and scroll.
 
@@ -52,7 +52,7 @@ Tap **Background mode** to keep Jarvis listening with the app closed or the scre
 - **Clap mode:** tap Clap mode, then clap twice and Jarvis answers "Yes, boss?" and listens. It replaces the wake word while it's on, since only one can use the microphone at a time.
 - **Morning briefing:** set a time in Settings (24-hour, like 07:30). Jarvis wakes up and tells you the date, your calendar, important emails and the weather. A small alarm icon shows while it's scheduled.
 - **Calendar:** "what's on tomorrow?", "book dentist Friday at 3", "move my 2pm to 4". Tap Permissions to allow calendar access.
-- **Live interpreter:** "interpret into Spanish". Everything you say is translated and spoken. Say "stop translating" to end it. An ElevenLabs voice sounds much better for other languages.
+- **Live interpreter:** "interpret into Spanish". Everything you say is translated and spoken. Say "stop translating" to end it. A Fish Audio voice sounds better for other languages.
 - **Driving mode:** shorter answers, new messages read aloud, and navigation by voice.
 - **Focus and sleep modes:** Do Not Disturb (alarms still ring), brightness, volume, alarm and calming sounds. Android will ask you to allow Do Not Disturb and brightness changes the first time.
 - **Take control:** for big jobs like "find me a pizza place and start the booking". He confirms first, works step by step, and stops before anything is bought or sent. Tap Stop or the floating button to halt him.
@@ -66,3 +66,9 @@ Tap **Background mode** to keep Jarvis listening with the app closed or the scre
 - **Backup:** Backup / restore saves your settings, memory, routines and devices to a file.
 - **Offline:** with no internet he still does timers, alarms, flashlight, volume, music controls, the time, battery and opening apps.
 - **Signing:** builds are now signed with a fixed key, so updates install over each other. The first build after this change needs the old one uninstalled first.
+
+## Listening, voice lock, social apps, web
+- **Listening** (one toggle) wakes to "Jarvis" and/or a double clap. Say "only wake to claps" / "only wake to your name" / "both" to choose.
+- **Voice recognition:** say "activate voice recognition" and Jarvis learns your voice, then ignores other voices. Say "turn off voice recognition" to stop. It is a basic voiceprint, not a security lock, and needs a Fish Audio key.
+- **Social apps:** ask Jarvis to open Instagram, TikTok, etc., scroll, like or search. Anything that posts or sends is confirmed first.
+- **Web:** web search, page reading, weather and news.

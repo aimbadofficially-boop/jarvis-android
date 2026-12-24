@@ -63,7 +63,16 @@ class Brain(
             val resp = withContext(Dispatchers.IO) { post() }
             val content = resp.getJSONArray("content")
             messages.put(JSONObject().put("role", "assistant").put("content", content))
-            if (resp.optString("stop_reason") != "tool_use") return textOf(content)
+            if (resp.optString("stop_reason") != "tool_use") {
+                var t = textOf(content)
+                if (t.isBlank()) {
+                    messages.put(JSONObject().put("role", "user").put("content", "Now answer me in one or two short spoken sentences."))
+                    val again = withContext(Dispatchers.IO) { post() }.getJSONArray("content")
+                    messages.put(JSONObject().put("role", "assistant").put("content", again))
+                    t = textOf(again)
+                }
+                return if (t.isBlank()) "I didn't get an answer that time, boss. Try asking again." else t
+            }
 
             val results = JSONArray()
             for (i in 0 until content.length()) {
@@ -98,7 +107,7 @@ class Brain(
             val b = content.getJSONObject(i)
             if (b.getString("type") == "text") sb.append(b.getString("text"))
         }
-        return sb.toString().trim().ifBlank { "Done." }
+        return sb.toString().trim()
     }
 
     private fun post(): JSONObject {
@@ -194,8 +203,16 @@ class FastRouterBrain(
             messages.put(msg)
             val calls = msg.optJSONArray("tool_calls")
             if (calls == null || calls.length() == 0) {
-                val text = msg.optString("content", "").trim()
-                return if (text.isBlank() || text == "null") "Done." else text
+                var text = msg.optString("content", "").trim()
+                if (text.isBlank() || text == "null") {
+                    // Some models return nothing after using a tool or when they run out of room. Ask once more for a reply.
+                    messages.put(JSONObject().put("role", "user").put("content", "Now answer me in one or two short spoken sentences."))
+                    val again = withContext(Dispatchers.IO) { post() }
+                        .getJSONArray("choices").getJSONObject(0).getJSONObject("message")
+                    messages.put(again)
+                    text = again.optString("content", "").trim()
+                }
+                return if (text.isBlank() || text == "null") "I didn't get an answer from the model that time, boss. Try asking again, or pick a different model in Settings." else text
             }
             var pendingImage: String? = null
             for (i in 0 until calls.length()) {
@@ -230,7 +247,7 @@ class FastRouterBrain(
     private fun post(): JSONObject {
         val body = JSONObject()
             .put("model", model)
-            .put("max_tokens", 400)
+            .put("max_tokens", 1500)
             .put("tools", tools)
             .put("messages", messages)
         val conn = URL(FastRouter.BASE + "/chat/completions").openConnection() as HttpURLConnection

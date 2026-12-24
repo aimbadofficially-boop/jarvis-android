@@ -84,9 +84,17 @@ class JarvisAccessibilityService : AccessibilityService() {
         fun walk(n: AccessibilityNodeInfo?) {
             if (n == null || sb.length > 6000) return
             val t = n.text?.toString() ?: n.contentDescription?.toString()
+            val r = android.graphics.Rect()
+            n.getBoundsInScreen(r)
+            val at = " @${r.centerX()},${r.centerY()}"
             if (!t.isNullOrBlank()) {
-                if (n.isClickable) sb.append("[tappable] ")
-                sb.append(t).append('\n')
+                if (n.isEditable) sb.append("[text field] ")
+                else if (n.isClickable) sb.append("[tappable] ")
+                sb.append(t.take(200))
+                if (n.isClickable || n.isEditable) sb.append(at)
+                sb.append('\n')
+            } else if ((n.isClickable || n.isEditable) && r.width() > 20 && r.height() > 20) {
+                sb.append(if (n.isEditable) "[text field, no label]" else "[tappable, no label]").append(at).append('\n')
             }
             for (i in 0 until n.childCount) walk(n.getChild(i))
         }
@@ -143,6 +151,28 @@ class JarvisAccessibilityService : AccessibilityService() {
             "right" -> { path.moveTo(w * 0.2f, h / 2); path.lineTo(w * 0.8f, h / 2) }
             else -> return false
         }
+        val g = GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, 300)).build()
+        return dispatchGesture(g, null, null)
+    }
+
+    fun longPressAt(x: Float, y: Float): Boolean {
+        val path = Path().apply { moveTo(x, y) }
+        val g = GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, 800)).build()
+        return dispatchGesture(g, null, null)
+    }
+
+    /** Two quick taps, which likes a post in Instagram and TikTok. */
+    fun doubleTapAt(x: Float, y: Float): Boolean {
+        val path = Path().apply { moveTo(x, y) }
+        val g = GestureDescription.Builder()
+            .addStroke(GestureDescription.StrokeDescription(path, 0, 50))
+            .addStroke(GestureDescription.StrokeDescription(path, 140, 50))
+            .build()
+        return dispatchGesture(g, null, null)
+    }
+
+    fun swipePath(x1: Float, y1: Float, x2: Float, y2: Float): Boolean {
+        val path = Path().apply { moveTo(x1, y1); lineTo(x2, y2) }
         val g = GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, 300)).build()
         return dispatchGesture(g, null, null)
     }

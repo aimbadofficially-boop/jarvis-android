@@ -21,12 +21,14 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 /**
- * Speaks replies. Uses an ElevenLabs voice when an API key is set (sentence by sentence, so the first
+ * Speaks replies. Uses a Fish Audio voice when an API key is set (sentence by sentence, so the first
  * sentence starts quickly), otherwise falls back to the phone's own British text-to-speech.
  */
 class Voice(private val ctx: Context) {
-    var elevenKey = ""
+    var fishKey = ""
     var voiceId = ""
+    var fishModel = ""
+    private var lastShownError = ""
 
     /** A language tag such as "es" for the phone's own voice; null means British English. */
     @Volatile
@@ -48,12 +50,12 @@ class Voice(private val ctx: Context) {
 
     private suspend fun speakInner(text: String) {
         if (text.isBlank()) return
-        if (elevenKey.isNotBlank() && voiceId.isNotBlank() && Net.online(ctx)) {
+        if (fishKey.isNotBlank() && Net.online(ctx)) {
             val parts = splitSentences(text)
             var played = 0
             try {
                 coroutineScope {
-                    val clips = parts.mapIndexed { i, s -> async(Dispatchers.IO) { fetchEleven(s, i) } }
+                    val clips = parts.mapIndexed { i, s -> async(Dispatchers.IO) { FishAudio.speak(ctx, fishKey, voiceId, fishModel, s, i, language) } }
                     for (c in clips) {
                         play(c.await())
                         played++
@@ -63,6 +65,11 @@ class Voice(private val ctx: Context) {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                val why = e.message.orEmpty().take(140)
+                if (why != lastShownError) {
+                    lastShownError = why
+                    Transcript.add(ctx, "Jarvis: (The Fish Audio voice failed: $why I'll use the phone's voice.)")
+                }
                 speakLocal(parts.drop(played).joinToString(" "))
                 return
             }
@@ -91,26 +98,6 @@ class Voice(private val ctx: Context) {
             if (out.isNotEmpty()) out[out.size - 1] = out.last() + " " + buf else out.add(buf)
         }
         return if (out.size > 6) out.take(5) + out.drop(5).joinToString(" ") else out
-    }
-
-    private fun fetchEleven(text: String, index: Int): File {
-        val body = JSONObject()
-            .put("text", text)
-            .put("model_id", "eleven_flash_v2_5")
-            .put("voice_settings", JSONObject().put("stability", 0.55).put("similarity_boost", 0.8))
-        val url = URL("https://api.elevenlabs.io/v1/text-to-speech/$voiceId?output_format=mp3_44100_128")
-        val conn = url.openConnection() as HttpURLConnection
-        conn.requestMethod = "POST"
-        conn.doOutput = true
-        conn.connectTimeout = 15000
-        conn.readTimeout = 30000
-        conn.setRequestProperty("xi-api-key", elevenKey)
-        conn.setRequestProperty("content-type", "application/json")
-        conn.outputStream.use { it.write(body.toString().toByteArray()) }
-        if (conn.responseCode !in 200..299) throw Exception("ElevenLabs error ${conn.responseCode}")
-        val f = File(ctx.cacheDir, "reply_$index.mp3")
-        conn.inputStream.use { input -> f.outputStream().use { input.copyTo(it) } }
-        return f
     }
 
     private suspend fun play(file: File) {

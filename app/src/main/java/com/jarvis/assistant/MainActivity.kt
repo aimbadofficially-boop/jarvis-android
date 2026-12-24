@@ -38,10 +38,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var scroll: ScrollView
     private lateinit var statusView: TextView
     private lateinit var input: EditText
-    private lateinit var bgBtn: Button
-    private lateinit var clapBtn: Button
-    private lateinit var handsFreeBtn: Button
-    private var handsFree = false
+    private lateinit var listenBtn: Button
     private var talkJob: Job? = null
 
     private lateinit var assistant: Assistant
@@ -92,7 +89,7 @@ class MainActivity : AppCompatActivity() {
         assistant = Assistant(this, confirm = { msg -> confirmDialog(msg) }, askText = { p -> passcodeDialog(p) })
         listener = Listener(this)
         buildUi()
-        if (Transcript.all(this).isEmpty()) append("Jarvis: Good to see you, boss. Open Settings and add your keys, then tap Talk. Turn on Background mode and I'll listen for \"Jarvis\" even when the app is closed.")
+        if (Transcript.all(this).isEmpty()) append("Jarvis: Good to see you, boss. Open Menu, then Settings and add your keys, then tap Talk. Turn on Listening and I'll wake to \"Jarvis\" or a double clap even when the app is closed.")
         if (savedInstanceState == null) handleShare(intent)
         checkUpdate(false)
     }
@@ -229,36 +226,15 @@ class MainActivity : AppCompatActivity() {
         }
         root.addView(row(input, send))
 
-        handsFreeBtn = btn("Hands-free: off") { toggleHandsFree() }
-        bgBtn = btn("Background mode: off") { toggleBackground() }
-        root.addView(row(btn("🎙 Talk") { talk() }, handsFreeBtn))
-        clapBtn = btn("Clap mode: off") { toggleClap() }
-        root.addView(row(bgBtn, clapBtn))
-        root.addView(row(
-            btn("Settings") { showSettings() },
-            btn("Permissions") { askPermissions() },
-            btn("Screen control") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
-        ))
-        root.addView(row(
-            btn("Notification access") { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) },
-            btn("Files access") { openFilesAccess() },
-            btn("Memory") { showMemory() },
-        ))
-        root.addView(row(
-            btn("📷 Camera") { takePicture() },
-            btn("Routines & devices") { showRoutines() },
-        ))
+        listenBtn = btn("Listening: off") { toggleListening() }
+        root.addView(row(btn("🎙 Talk") { talk() }, listenBtn))
         root.addView(row(
             btn("⏹ Stop") {
                 Abort.requested = true
                 assistant.voice.stop()
                 Toast.makeText(this, "Stopping", Toast.LENGTH_SHORT).show()
             },
-            btn("Activity log") { showActivity() },
-        ))
-        root.addView(row(
-            btn("Backup / restore") { showBackup() },
-            btn("Check for updates") { checkUpdate(true) },
+            btn("☰ Menu") { showMenu() },
         ))
         setContentView(root)
     }
@@ -276,9 +252,53 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateBgButton() {
-        val wake = JarvisService.running && !JarvisService.clap
-        bgBtn.text = if (wake) "Background mode: on" else "Background mode: off"
-        clapBtn.text = if (JarvisService.running && JarvisService.clap) "Clap mode: on" else "Clap mode: off"
+        listenBtn.text = if (JarvisService.running) "Listening: on" else "Listening: off"
+        if (!busy) {
+            setStatus(
+                if (!JarvisService.running) "ready"
+                else {
+                    val w = Triggers.wake(prefs)
+                    val c = Triggers.clap(prefs)
+                    val how = if (w && c) "say \"Jarvis\" or clap twice" else if (c) "clap twice" else "say \"Jarvis\""
+                    val lock = if (VoiceLock.active(prefs)) " · voice lock on" else ""
+                    "listening: $how$lock"
+                }
+            )
+        }
+    }
+
+    private fun showMenu() {
+        val items = arrayOf(
+            "Settings",
+            "Permissions",
+            "Screen control (accessibility)",
+            "Notification access",
+            "Files access",
+            "Camera",
+            "Memory",
+            "Routines & devices",
+            "Activity log",
+            "Backup / restore",
+            "Check for updates",
+        )
+        AlertDialog.Builder(this)
+            .setTitle("Menu")
+            .setItems(items) { _, i ->
+                when (i) {
+                    0 -> showSettings()
+                    1 -> askPermissions()
+                    2 -> startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                    3 -> startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                    4 -> openFilesAccess()
+                    5 -> takePicture()
+                    6 -> showMemory()
+                    7 -> showRoutines()
+                    8 -> showActivity()
+                    9 -> showBackup()
+                    10 -> checkUpdate(true)
+                }
+            }
+            .show()
     }
 
     private fun showSettings() {
@@ -336,8 +356,46 @@ class MainActivity : AppCompatActivity() {
             isChecked = prefs.getBoolean("use_fr", false)
         }
         box.addView(useFr)
-        val elevenKey = field("ElevenLabs API key (optional, for the Jarvis-style voice)", "eleven", true)
-        val voiceId = field("ElevenLabs voice ID", "voice_id", false, Assistant.DEFAULT_VOICE_ID)
+        val fishKey = field("Fish Audio API key (optional, for the Jarvis voice and voice recognition)", "fish", true)
+        val voiceId = field("Fish voice ID", "fish_voice", false, FishAudio.DEFAULT_VOICE)
+        val fishModel = field("Fish model (s3-pro-free is the free one)", "fish_model", false, FishAudio.DEFAULT_MODEL)
+        val findVoice = Button(this).apply {
+            text = "Find a voice (searches Fish Audio)"
+            isAllCaps = false
+            setOnClickListener {
+                val k = fishKey.text.toString().trim()
+                if (k.isEmpty()) {
+                    Toast.makeText(this@MainActivity, "Enter your Fish Audio API key first", Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                val q = EditText(this@MainActivity).apply { hint = "e.g. Jarvis"; setText("Jarvis") }
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Search voices")
+                    .setView(q)
+                    .setPositiveButton("Search") { _, _ ->
+                        lifecycleScope.launch {
+                            try {
+                                val found = withContext(Dispatchers.IO) { FishAudio.findVoices(k, q.text.toString().trim()) }
+                                if (found.isEmpty()) {
+                                    Toast.makeText(this@MainActivity, "No voices found", Toast.LENGTH_LONG).show()
+                                } else {
+                                    AlertDialog.Builder(this@MainActivity)
+                                        .setTitle("Choose a voice")
+                                        .setItems(found.map { it.second }.toTypedArray()) { _, i -> voiceId.setText(found[i].first) }
+                                        .show()
+                                }
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                Toast.makeText(this@MainActivity, "Search failed: ${e.message}", Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    }
+                    .setNegativeButton("Cancel", null)
+                    .show()
+            }
+        }
+        box.addView(findVoice)
         val gmailUser = field("Gmail address (optional)", "gmail_user", false)
         val gmailPass = field("Gmail app password (16 characters, not your normal password)", "gmail_pass", true)
         val announce = CheckBox(this).apply {
@@ -368,8 +426,9 @@ class MainActivity : AppCompatActivity() {
                     .putString("fastrouter", frKey.text.toString().trim())
                     .putString("fr_model", frModel.text.toString().trim())
                     .putBoolean("use_fr", useFr.isChecked)
-                    .putString("eleven", elevenKey.text.toString().trim())
-                    .putString("voice_id", voiceId.text.toString().trim())
+                    .putString("fish", fishKey.text.toString().trim())
+                    .putString("fish_voice", voiceId.text.toString().trim().ifEmpty { FishAudio.DEFAULT_VOICE })
+                    .putString("fish_model", fishModel.text.toString().trim().ifEmpty { FishAudio.DEFAULT_MODEL })
                     .putString("gmail_user", gmailUser.text.toString().trim())
                     .putString("gmail_pass", gmailPass.text.toString().replace(" ", ""))
                     .putBoolean("announce_notifs", announce.isChecked)
@@ -558,32 +617,20 @@ class MainActivity : AppCompatActivity() {
 
     // ---------------- background mode ----------------
 
-    private fun toggleBackground() {
-        if (JarvisService.running && !JarvisService.clap) {
+    private fun toggleListening() {
+        if (JarvisService.running) {
             JarvisService.stop(this)
             JarvisService.running = false
-            JarvisService.clap = false
             updateBgButton()
             return
         }
-        startListening(false)
+        startListening()
     }
 
-    private fun toggleClap() {
-        if (JarvisService.running && JarvisService.clap) {
-            JarvisService.stop(this)
-            JarvisService.running = false
-            JarvisService.clap = false
-            updateBgButton()
-            return
-        }
-        startListening(true)
-    }
-
-    private fun startListening(clap: Boolean) {
+    private fun startListening() {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             askPermissions()
-            Toast.makeText(this, "Allow the microphone, then tap Background mode again", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Allow the microphone, then tap Listening again", Toast.LENGTH_LONG).show()
             return
         }
         assistant.configProblem()?.let {
@@ -602,26 +649,19 @@ class MainActivity : AppCompatActivity() {
                 // not available on this phone; carry on
             }
         }
-        handsFree = false
         talkJob?.cancel()
         listener.stop()
-        handsFreeBtn.text = "Hands-free: off"
-        JarvisService.start(this, clap)
+        JarvisService.start(this)
         JarvisService.running = true
-        JarvisService.clap = clap
         updateBgButton()
-        Toast.makeText(
-            this,
-            if (clap) "Clap twice, then say what you need" else "Say \"Jarvis\" followed by what you need",
-            Toast.LENGTH_LONG
-        ).show()
+        Toast.makeText(this, "Listening. Tell Jarvis if you want clap only, name only, or voice recognition.", Toast.LENGTH_LONG).show()
     }
 
     // ---------------- talking ----------------
 
     private fun talk() {
         if (JarvisService.running) {
-            Toast.makeText(this, "Background mode is on. Just say \"Jarvis\".", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Listening is on. Just say \"Jarvis\" or clap twice.", Toast.LENGTH_SHORT).show()
             return
         }
         if (busy) return
@@ -634,11 +674,10 @@ class MainActivity : AppCompatActivity() {
             return
         }
         assistant.voice.stop()
-        val needsName = handsFree
-        setStatus(if (needsName) "say \"Jarvis\"…" else "listening…")
+        setStatus("listening…")
         talkJob = lifecycleScope.launch {
             val heard = listener.listen()
-            var command = if (needsName) WakeWord.command(heard) else heard.firstOrNull()
+            var command = heard.firstOrNull()
             if (command == "") {
                 append("Jarvis: Yes, boss?")
                 assistant.speak("Yes, boss?")
@@ -647,27 +686,6 @@ class MainActivity : AppCompatActivity() {
             val problem = listener.problem()
             setStatus(problem ?: "ready")
             if (!command.isNullOrBlank()) handle(command)
-            else if (handsFree) {
-                if (needsName && heard.isNotEmpty()) setStatus("heard \"${heard.first()}\", say \"Jarvis\" first")
-                delay(if (problem == null) 250L else 2000L)
-                talk()
-            }
-        }
-    }
-
-    private fun toggleHandsFree() {
-        if (JarvisService.running) {
-            Toast.makeText(this, "Background mode is on. Turn it off to use Hands-free.", Toast.LENGTH_SHORT).show()
-            return
-        }
-        handsFree = !handsFree
-        handsFreeBtn.text = if (handsFree) "Hands-free: on" else "Hands-free: off"
-        if (handsFree) {
-            talk()
-        } else {
-            talkJob?.cancel()
-            listener.stop()
-            setStatus("ready")
         }
     }
 
@@ -694,7 +712,6 @@ class MainActivity : AppCompatActivity() {
             } finally {
                 busy = false
                 setStatus("ready")
-                if (handsFree) talk()
             }
         }
     }
