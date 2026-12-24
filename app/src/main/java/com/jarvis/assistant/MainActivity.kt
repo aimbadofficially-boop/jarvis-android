@@ -259,11 +259,17 @@ class MainActivity : AppCompatActivity() {
 
     /** Shows the hologram face or the orb, depending on the saved look. */
     private fun applyLook() {
-        val look = prefs.getString("look", "face").orEmpty()
-        if (look == shownLook) return
-        shownLook = look
+        var look = prefs.getString("look", "face").orEmpty()
+        if (look == "photo" && !PhotoHoloView.file(this).exists()) look = "face"
+        val stamp = look + if (look == "photo") PhotoHoloView.file(this).lastModified() else 0L
+        if (stamp.toString() == shownLook) return
+        shownLook = stamp.toString()
         avatarBox.removeAllViews()
-        val v = if (look == "orb") OrbView(this) else FaceView(this)
+        val v = when (look) {
+            "orb" -> OrbView(this)
+            "photo" -> PhotoHoloView(this)
+            else -> FaceView(this)
+        }
         avatarBox.addView(v, android.widget.FrameLayout.LayoutParams(-1, -1))
     }
 
@@ -284,8 +290,34 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private val pickAvatar = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            if (PhotoHoloView.save(this, uri)) {
+                prefs.edit().putString("look", "photo").apply()
+                applyLook()
+                Toast.makeText(this, "Done. Drag the picture to turn it.", Toast.LENGTH_LONG).show()
+            } else {
+                Toast.makeText(this, "Couldn't use that picture", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    private fun showLook() {
+        AlertDialog.Builder(this)
+            .setTitle("How should Jarvis look?")
+            .setItems(arrayOf("Hologram face", "Glowing orb", "Hologram from a photo I choose")) { _, i ->
+                when (i) {
+                    0 -> { prefs.edit().putString("look", "face").apply(); applyLook() }
+                    1 -> { prefs.edit().putString("look", "orb").apply(); applyLook() }
+                    2 -> pickAvatar.launch("image/*")
+                }
+            }
+            .show()
+    }
+
     private fun showMenu() {
         val items = arrayOf(
+            "Look (face, orb, photo)",
             "Settings",
             "Permissions",
             "Screen control (accessibility)",
@@ -302,17 +334,18 @@ class MainActivity : AppCompatActivity() {
             .setTitle("Menu")
             .setItems(items) { _, i ->
                 when (i) {
-                    0 -> showSettings()
-                    1 -> askPermissions()
-                    2 -> startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                    3 -> startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-                    4 -> openFilesAccess()
-                    5 -> takePicture()
-                    6 -> showMemory()
-                    7 -> showRoutines()
-                    8 -> showActivity()
-                    9 -> showBackup()
-                    10 -> checkUpdate(true)
+                    0 -> showLook()
+                    1 -> showSettings()
+                    2 -> askPermissions()
+                    3 -> startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                    4 -> startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                    5 -> openFilesAccess()
+                    6 -> takePicture()
+                    7 -> showMemory()
+                    8 -> showRoutines()
+                    9 -> showActivity()
+                    10 -> showBackup()
+                    11 -> checkUpdate(true)
                 }
             }
             .show()

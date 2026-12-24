@@ -342,7 +342,7 @@ class Assistant(
         .put(tool("long_press_at", "Press and hold a screen position (needs Screen control).", Triple("x", "integer", "X pixels"), Triple("y", "integer", "Y pixels")))
         .put(tool("double_tap_at", "Double-tap a screen position, which likes a post in Instagram and TikTok (needs Screen control).", Triple("x", "integer", "X pixels"), Triple("y", "integer", "Y pixels")))
         .put(tool("swipe_path", "Drag a finger from one screen position to another (needs Screen control).", Triple("x1", "integer", "Start X"), Triple("y1", "integer", "Start Y"), Triple("x2", "integer", "End X"), Triple("y2", "integer", "End Y")))
-        .put(tool("set_look", "Change how Jarvis looks on screen: hologram (a holographic face) or orb (the glowing orb).", Triple("style", "string", "hologram or orb")))
+        .put(tool("set_look", "Change how Jarvis looks on screen: hologram (the holographic face), orb (the glowing orb) or photo (the user's chosen photo as a 3D hologram).", Triple("style", "string", "hologram or orb")))
         .put(tool("hold_at", "Press and hold a spot for some milliseconds, e.g. to move in a game or charge a shot (needs Screen control).", Triple("x", "integer", "X pixels"), Triple("y", "integer", "Y pixels"), Triple("ms", "integer", "Milliseconds, 50-8000")))
         .put(tool("drag", "Drag a finger slowly from one spot to another over some milliseconds, e.g. to steer a joystick or look around in a game (needs Screen control).", Triple("x1", "integer", "Start X"), Triple("y1", "integer", "Start Y"), Triple("x2", "integer", "End X"), Triple("y2", "integer", "End Y"), Triple("ms", "integer", "Milliseconds, 50-8000")))
         .put(tool("two_fingers", "Use two fingers at once for some milliseconds. Each finger goes from its start to its end spot (same spot = hold). E.g. joystick drag plus jump button.", Triple("x1", "integer", "Finger 1 start X"), Triple("y1", "integer", "Finger 1 start Y"), Triple("x2", "integer", "Finger 1 end X"), Triple("y2", "integer", "Finger 1 end Y"), Triple("x3", "integer", "Finger 2 start X"), Triple("y3", "integer", "Finger 2 start Y"), Triple("x4", "integer", "Finger 2 end X"), Triple("y4", "integer", "Finger 2 end Y"), Triple("ms", "integer", "Milliseconds, 50-8000")))
@@ -459,9 +459,14 @@ class Assistant(
                 if (it.swipePath(i.getInt("x1").toFloat(), i.getInt("y1").toFloat(), i.getInt("x2").toFloat(), i.getInt("y2").toFloat())) "Swiped." else "Swipe failed."
             } ?: needA11y
             "set_look" -> {
-                val orb = i.getString("style").lowercase().contains("orb")
-                prefs.edit().putString("look", if (orb) "orb" else "face").apply()
-                if (orb) "Switched to the orb. It shows next time the app screen is open." else "Switched to the hologram face. It shows next time the app screen is open."
+                val style = i.getString("style").lowercase()
+                val photo = style.contains("photo")
+                val orb = style.contains("orb")
+                if (photo && !java.io.File(ctx.filesDir, PhotoHoloView.FILE).exists()) "No photo is chosen yet. Open the menu, tap Look, and pick a photo."
+                else {
+                    prefs.edit().putString("look", if (photo) "photo" else if (orb) "orb" else "face").apply()
+                    "Switched. It shows next time the app screen is open."
+                }
             }
             "hold_at" -> a11y()?.let {
                 val ms = i.getInt("ms").toLong().coerceIn(50, 8000)
