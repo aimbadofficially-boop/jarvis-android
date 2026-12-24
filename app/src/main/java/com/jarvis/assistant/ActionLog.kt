@@ -15,7 +15,7 @@ object ActionLog {
     private fun summary(name: String, args: JSONObject): String {
         val copy = try { JSONObject(args.toString()) } catch (e: Exception) { JSONObject() }
         // Don't keep what was typed or the bodies of messages and files.
-        for (k in listOf("content", "body", "message")) if (copy.has(k)) copy.put(k, "…")
+        for (k in listOf("content", "body", "message", "code")) if (copy.has(k)) copy.put(k, "…")
         if (name == "type_text" && copy.has("text")) copy.put("text", "…")
         return copy.toString().take(140)
     }
