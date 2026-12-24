@@ -1,0 +1,79 @@
+<!doctype html><meta charset="utf-8"><title>Jarvis</title>
+<style>
+body{margin:0;background:#04080f;color:#d6f3ff;font:15px Segoe UI,sans-serif;display:flex;flex-direction:column;height:100vh}
+h1{margin:14px 0 0;text-align:center;color:#25d0ff;font-size:22px;letter-spacing:4px}#state{text-align:center;color:#6f8fa3}canvas{margin:0 auto;flex:none}
+#log{flex:1;overflow:auto;padding:0 14px}#log div{margin:8px 0;padding:8px 12px;border-radius:10px;background:#0d2234;white-space:pre-wrap}#log .me{background:#14405c;margin-left:50px}
+.row{display:flex;gap:6px;padding:8px}input{flex:1;min-width:0;background:#0d2234;color:inherit;border:1px solid #1c5677;border-radius:8px;padding:9px}
+button{background:#1579a8;color:#fff;border:0;border-radius:8px;padding:9px 13px;cursor:pointer}
+#set{display:none;flex-direction:column;gap:8px;padding:12px;overflow:auto}#set input{flex:none}
+</style>
+<h1>J.A.R.V.I.S.</h1><div id="state">ready</div><canvas id="orb" width="240" height="200"></canvas>
+<div class="row" style="justify-content:center"><button id="hands">Hands-free</button><button id="wake">Wake word</button><button id="clap">Clap mode</button></div>
+<div id="log"></div>
+<div id="set">
+<label>Anthropic API key</label><input id="anthropic" type="password">
+<label><input id="usefr" type="checkbox" style="flex:none"> Use FastRouter instead</label>
+<label>FastRouter key</label><input id="fastrouter" type="password">
+<label>FastRouter model</label><input id="model">
+<label>Fish Audio key (optional voice)</label><input id="fish" type="password">
+<label>Fish voice id (same as the app)</label><input id="voice">
+<button id="save">Save</button>
+<p>Phone pairing code: <b id="code"></b><br>On the phone, say or type: pair my computer, then the code. It works over the internet, so no Wi-Fi is needed.</p>
+<button id="quit">Quit Jarvis</button>
+</div>
+<div class="row"><input id="text" placeholder="Type to Jarvis…"><button id="send">Send</button><button id="mic">Mic</button><button id="gear">Settings</button></div>
+<script>
+const $=id=>document.getElementById(id),token=location.hash.slice(1);
+const post=(p,b)=>fetch(p,{method:'POST',headers:{'X-Token':token},body:JSON.stringify(b||{})});
+function add(t,me){const d=document.createElement('div');d.textContent=t;if(me)d.className='me';$('log').append(d);$('log').scrollTop=1e9}
+let state='ready',mode='';
+function set(x){state=x;$('state').textContent=x}
+async function say(t){set('speaking');const r=await post('/speak',{text:t});
+ await new Promise(done=>{
+  const local=()=>{const u=new SpeechSynthesisUtterance(t);u.lang='en-GB';u.voice=speechSynthesis.getVoices().find(v=>v.lang=='en-GB')||null;u.onend=u.onerror=done;speechSynthesis.speak(u)};
+  if(r.status==200){const a=new Audio();r.blob().then(x=>{a.src=URL.createObjectURL(x);a.onended=done;a.play().catch(local)})}
+  else{const why=r.headers.get('X-Voice-Error');if(why)add('(Fish Audio voice failed: '+why+'. Using the Windows voice.)');else add('(Add your Fish Audio key in Settings to hear the Jarvis voice.)');local()}});
+ set(mode?'listening':'ready')}
+async function ask(){const t=$('text').value.trim();if(!t||state=='thinking')return;$('text').value='';add(t,true);set('thinking');
+ let reply;try{reply=(await(await post('/chat',{text:t})).json()).reply}catch(e){reply='Jarvis is not running. Open the exe again.'}
+ add(reply);await say(reply)}
+$('send').onclick=ask;$('text').onkeydown=e=>{if(e.key=='Enter')ask()};
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;let rec=null,awake=0;
+function hear(){if(!SR)return add('This browser has no voice input. Type instead.');if(rec)return;
+ rec=new SR();rec.lang='en-US';set('listening');
+ rec.onresult=e=>{if(state=='speaking'||state=='thinking')return;let t=e.results[e.results.length-1][0].transcript.trim();
+  if(mode=='wake'){const m=t.match(/jarvis[,.!?]*\s*(.*)/i);if(m){t=m[1];if(!t){awake=Date.now();say('Yes, boss?');return}}else if(Date.now()-awake>10000)return;awake=0}
+  $('text').value=t;ask()};
+ rec.onerror=e=>{if(e.error!='no-speech'&&e.error!='aborted'){add('Mic: '+e.error);mode=''}};
+ rec.onend=()=>{rec=null;if(mode=='hands'||mode=='wake')setTimeout(hear,400);else if(state=='listening')set('ready')};
+ rec.start()}
+let clapOn=false,ctx,last=0;
+async function claps(){if(!ctx){const st=await navigator.mediaDevices.getUserMedia({audio:{noiseSuppression:false,autoGainControl:false}});
+ ctx=new AudioContext();const an=ctx.createAnalyser();an.fftSize=1024;ctx.createMediaStreamSource(st).connect(an);const d=new Float32Array(1024);
+ setInterval(()=>{if(!clapOn||state=='speaking')return;an.getFloatTimeDomainData(d);const p=Math.max(...d.map(Math.abs)),n=performance.now();
+  if(p>0.5){const gap=n-last;if(gap>150){last=n;if(gap<900){last=0;say('Yes, boss?').then(hear)}}}},20)}}
+function pick(m){mode=mode==m?'':m;clapOn=mode=='clap';if(rec)rec.abort();
+ ['hands','wake','clap'].forEach(k=>$(k).style.background=mode==k?'#25d0ff':'');
+ if(clapOn)claps();else if(mode)setTimeout(hear,300);else set('ready')}
+['hands','wake','clap'].forEach(k=>$(k).onclick=()=>pick(k));
+$('mic').onclick=hear;
+const c=$('orb').getContext('2d');
+(function draw(){const t=performance.now()/1000,x=120,y=100,B=42;
+ const amp=state=='listening'?.05+.05*Math.sin(t*5):state=='speaking'?.16*Math.abs(Math.sin(t*9)*Math.sin(t*3.1)):.02+.02*Math.sin(t*1.5),r=B*(1+amp);
+ c.clearRect(0,0,240,200);
+ const g=(R,stops)=>{const q=c.createRadialGradient(x,y,0,x,y,R);stops.forEach(s=>q.addColorStop(...s));c.fillStyle=q;c.beginPath();c.arc(x,y,R,0,7);c.fill()};
+ g(r*2.3,[[0,'#25d0ff77'],[1,'#25d0ff00']]);g(r,[[0,'#e6fbff'],[.55,'#25d0ff'],[1,'#0a5c80']]);
+ const ring=(R,a,w,f=0,to=7)=>{c.strokeStyle=`rgba(37,208,255,${a})`;c.lineWidth=w;c.beginPath();c.arc(x,y,R,f,to);c.stroke()};
+ ring(B*1.45,.6,2);ring(B*1.8,.27,2);
+ if(state=='thinking')for(let k=0;k<3;k++){const f=t*3.5+k*2.09;ring(B*1.45,.9,4,f,f+.96)}
+ if(state=='listening'){const p=t*1.2%1;ring(B*(1.4+p),.7*(1-p),2)}
+ requestAnimationFrame(draw)})();
+const keys=['anthropic','fastrouter','model','fish','voice'];
+async function settings(b){const s=await(await post('/settings',b)).json();keys.forEach(k=>$(k).value=s[k]);$('usefr').checked=s.usefr;$('code').textContent=s.code;return s}
+function show(on){$('set').style.display=on?'flex':'none';$('log').style.display=on?'none':''}
+$('gear').onclick=()=>show($('set').style.display!='flex');
+$('save').onclick=async()=>{const b={save:true,usefr:$('usefr').checked};keys.forEach(k=>b[k]=$(k).value);await settings(b);show(false)};
+$('quit').onclick=()=>{post('/quit').catch(()=>{});add('Goodbye, boss.');show(false)};
+setInterval(async()=>{try{const r=await(await post('/notes')).json();(r.notes||[]).forEach(n=>{add(n);say(n)})}catch(e){}},5000);
+settings().then(s=>{if(!s.anthropic&&!s.fastrouter)show(true)});
+</script>

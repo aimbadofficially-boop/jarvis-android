@@ -72,3 +72,6 @@ Tap **Background mode** to keep Jarvis listening with the app closed or the scre
 - **Voice recognition:** say "activate voice recognition" and Jarvis learns your voice, then ignores other voices. Say "turn off voice recognition" to stop. It is a basic voiceprint, not a security lock, and needs a Fish Audio key.
 - **Social apps:** ask Jarvis to open Instagram, TikTok, etc., scroll, like or search. Anything that posts or sends is confirmed first.
 - **Web:** web search, page reading, weather and news.
+
+## Jarvis PC app
+`pc/` is the Windows app (Go). GitHub builds `Jarvis.exe` with the APK and attaches it to each release. It shows a pairing code; tell the phone "pair my computer" and the code. There is no Wi-Fi search or Bluetooth. Commands go directly to the PC when it is reachable (same Wi-Fi or USB tethering) and otherwise through the free ntfy.sh relay, encrypted and signed with the code, so it works with no Wi-Fi.
