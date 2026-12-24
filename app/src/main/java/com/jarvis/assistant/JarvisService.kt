@@ -276,6 +276,10 @@ class JarvisService : Service() {
     /** Learns the user's voice from a few sentences, then turns voice lock on. */
     private suspend fun enroll() {
         VoiceLock.enrollRequested = false
+        VoiceLock.cancelRequested = false
+        // Free the microphone, and don't start while the app is still talking.
+        listener.stop()
+        while (JarvisState.value == "speaking") delay(300)
         update("Learning your voice")
         val phrases = listOf(
             "Please say: Jarvis, what is the weather like today, and what is on my calendar?",
@@ -283,25 +287,37 @@ class JarvisService : Service() {
             "Again, say: The quick brown fox jumps over the lazy dog near the old river.",
             "Last one, say: Good morning Jarvis, please tell me the news and keep it short.",
         )
-        sayLine("Let's set up voice recognition. I'll ask you to say four sentences. Speak naturally, in a quiet place.")
+        sayLine("Let's set up voice recognition. Say stop at any time to cancel. I'll ask you to say four sentences. Speak naturally, in a quiet place.")
         val samples = ArrayList<DoubleArray>()
         var tries = 0
-        while (samples.size < 4 && tries < 10) {
+        while (samples.size < 4 && tries < 10 && !VoiceLock.cancelRequested) {
             tries++
             sayLine(phrases[samples.size])
+            if (VoiceLock.cancelRequested) break
+            log("Jarvis: (Listening, speak now.)")
+            update("Speak now: voice setup")
             val ev = try {
-                MicStream.next(15000)
+                MicStream.next(15000, enrolling = true)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 sayLine("I can't use the microphone right now.")
                 return
             }
+            if (VoiceLock.cancelRequested) break
+            val said = (ev as? MicStream.Event.Speech)?.let { transcribe(it.pcm) }.orEmpty()
+            if (Regex("\\b(stop|cancel|never ?mind|quit)\\b", RegexOption.IGNORE_CASE).containsMatchIn(said)) {
+                VoiceLock.cancelRequested = true
+                break
+            }
             val f = (ev as? MicStream.Event.Speech)?.let { VoicePrint.features(it.pcm) }
-            if (f != null && (ev as MicStream.Event.Speech).pcm.size >= 16000) samples.add(f)
+            if (f != null && (ev as MicStream.Event.Speech).pcm.size >= 48000) samples.add(f)
             else sayLine("I didn't catch enough of that. Let's try again.")
         }
-        if (samples.size >= 3) {
+        if (VoiceLock.cancelRequested) {
+            VoiceLock.cancelRequested = false
+            sayLine("Okay, voice setup cancelled.")
+        } else if (samples.size >= 3) {
             VoicePrint.enroll(prefs, samples)
             prefs.edit().putBoolean("vl_enabled", true).apply()
             sayLine("Voice recognition is on. I'll only respond to your voice.")
@@ -311,10 +327,12 @@ class JarvisService : Service() {
         update(idleText())
     }
 
-    private suspend fun waitForClap() {
-        while (scope.isActive) {
-            if (MicStream.next(0, clapsOnly = true) is MicStream.Event.Clap) return
+    /** Returns false if it stopped waiting because voice setup was asked for. */
+    private suspend fun waitForClap(): Boolean {
+        while (scope.isActive && !VoiceLock.enrollRequested) {
+            if (MicStream.next(8000, clapsOnly = true) is MicStream.Event.Clap) return true
         }
+        return false
     }
 
     // ---------------- listening ----------------
@@ -395,7 +413,7 @@ class JarvisService : Service() {
     private suspend fun clapStep() {
         update(idleText())
         try {
-            waitForClap()
+            if (!waitForClap()) return
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -442,7 +460,7 @@ class JarvisService : Service() {
     private suspend fun lockStep(wake: Boolean, clap: Boolean) {
         update(idleText())
         val ev = try {
-            MicStream.next()
+            MicStream.next(8000)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

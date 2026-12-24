@@ -235,6 +235,9 @@ object VoiceLock {
     @Volatile
     var enrollRequested = false
 
+    @Volatile
+    var cancelRequested = false
+
     fun active(p: SharedPreferences) = p.getBoolean("vl_enabled", false) && VoicePrint.isEnrolled(p)
 }
 

@@ -336,7 +336,7 @@ class Assistant(
         .put(tool("take_control", "Start a bigger multi-step job on the phone. The user confirms the goal first. Gives you more steps to finish it.", Triple("goal", "string", "What the user wants done")))
         .put(tool("show_activity", "Show the log of what Jarvis recently did with his tools.", Triple("count", "integer", "How many entries, 1-40")))
         .put(tool("set_triggers", "Choose what wakes Jarvis in listening mode: the name 'Jarvis', a double clap, or both. At least one must be on.", Triple("wake", "boolean", "true to wake on the name Jarvis"), Triple("clap", "boolean", "true to wake on a double clap")))
-        .put(tool("voice_recognition", "Voice lock: only respond to the user's own voice. Use action on (learns their voice the first time), off, retrain, stricter or looser.", Triple("action", "string", "on, off, retrain, stricter or looser")))
+        .put(tool("voice_recognition", "Voice lock: only respond to the user's own voice. Use action on (learns their voice the first time), off (also use this to stop or cancel voice setup), retrain, stricter or looser.", Triple("action", "string", "on, off, retrain, stricter or looser")))
         .put(tool("confirm_action", "Ask the user to confirm something before you do it, such as posting, commenting or sending a message in a social app. Returns yes or no.", Triple("what", "string", "Exactly what will happen, in plain words")))
         .put(tool("long_press_at", "Press and hold a screen position (needs Screen control).", Triple("x", "integer", "X pixels"), Triple("y", "integer", "Y pixels")))
         .put(tool("double_tap_at", "Double-tap a screen position, which likes a post in Instagram and TikTok (needs Screen control).", Triple("x", "integer", "X pixels"), Triple("y", "integer", "Y pixels")))
@@ -429,6 +429,9 @@ class Assistant(
                     }
                 }
                 "off" -> {
+                    // Also stops a voice setup that is waiting or running.
+                    VoiceLock.enrollRequested = false
+                    VoiceLock.cancelRequested = true
                     prefs.edit().putBoolean("vl_enabled", false).apply()
                     "Voice recognition is off. I'll listen to anyone who wakes me."
                 }

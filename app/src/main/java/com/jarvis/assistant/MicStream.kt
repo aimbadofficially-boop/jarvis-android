@@ -18,10 +18,10 @@ object MicStream {
     private const val FRAME = RATE / 50
 
     /** Waits for the next clap pair or spoken phrase. Returns null if nothing happens before [timeoutMs] (0 = wait forever). */
-    suspend fun next(timeoutMs: Long = 0L, clapsOnly: Boolean = false): Event? = withContext(Dispatchers.IO) {
+    suspend fun next(timeoutMs: Long = 0L, clapsOnly: Boolean = false, enrolling: Boolean = false): Event? = withContext(Dispatchers.IO) {
         val minBuf = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         val rec = AudioRecord(
-            MediaRecorder.AudioSource.MIC, RATE, AudioFormat.CHANNEL_IN_MONO,
+            MediaRecorder.AudioSource.VOICE_RECOGNITION, RATE, AudioFormat.CHANNEL_IN_MONO,
             AudioFormat.ENCODING_PCM_16BIT, maxOf(minBuf, FRAME * 8)
         )
         if (rec.state != AudioRecord.STATE_INITIALIZED) {
@@ -35,7 +35,7 @@ object MicStream {
         var inSpeech = false
         var lastLoud = 0L
         var speechStart = 0L
-        var noise = 600.0
+        var noise = 200.0
         try {
             rec.startRecording()
             while (isActive) {
@@ -52,9 +52,10 @@ object MicStream {
                 var sum = 0.0
                 for (s in buf) sum += s * s.toDouble()
                 val rms = Math.sqrt(sum / FRAME)
-                val voiceLoud = !clapsOnly && rms > maxOf(1500.0, noise * 4)
+                val voiceLoud = !clapsOnly && rms > maxOf(600.0, noise * 3)
                 val clapLoud = rms > maxOf(2500.0, noise * 5)
-                if (claps.feed(clapLoud, now)) return@withContext Event.Clap
+                // Sharp sounds in speech can look like claps, so ignore claps while learning a voice.
+                if (!enrolling && claps.feed(clapLoud, now)) return@withContext Event.Clap
                 if (voiceLoud) {
                     if (!inSpeech) {
                         inSpeech = true
@@ -69,10 +70,10 @@ object MicStream {
                 if (inSpeech) {
                     speech.add(buf)
                     val silentFor = now - lastLoud
-                    if (silentFor > 800 || now - speechStart > 15000) {
+                    if (silentFor > (if (enrolling) 1300 else 800) || now - speechStart > 15000) {
                         val voiced = lastLoud - speechStart
                         inSpeech = false
-                        if (voiced >= 600) {
+                        if (voiced >= (if (enrolling) 250 else 600)) {
                             val all = ShortArray(speech.size * FRAME)
                             speech.forEachIndexed { i, f -> System.arraycopy(f, 0, all, i * FRAME, FRAME) }
                             return@withContext Event.Speech(all)
