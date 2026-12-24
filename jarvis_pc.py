@@ -1,5 +1,5 @@
 """Jarvis PC companion. Run it on your computer (Python 3):  python jarvis_pc.py
-Only use it on your home Wi-Fi."""
+Works over your home Wi-Fi or Bluetooth."""
 import ctypes, hashlib, hmac, json, os, platform, secrets, socket, subprocess, threading, time, uuid, webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -56,6 +56,51 @@ def run(action, value):
     return action
 
 
+def handle(stamp, sig, body):
+    """Checks the signature made with the pairing code, then runs the command."""
+    good = hmac.new(CODE.encode(), f"{stamp}\n{body}".encode(), hashlib.sha256).hexdigest()
+    now = time.time()
+    if not hmac.compare_digest(sig.encode(), good.encode()) or abs(now - int(stamp) / 1000) > 90 or sig in used:
+        time.sleep(1)
+        raise PermissionError("wrong code or clock")
+    used[sig] = now
+    for old in [s for s, t in list(used.items()) if now - t > 200]:
+        used.pop(old, None)
+    data = json.loads(body)
+    return run(data.get("action", ""), data.get("value", ""))
+
+
+def bluetooth_server():
+    try:
+        server = socket.socket(socket.AF_BLUETOOTH, socket.SOCK_STREAM, socket.BTPROTO_RFCOMM)
+        server.bind(("00:00:00:00:00:00", 4))
+        server.listen(1)
+    except (AttributeError, OSError) as e:
+        print(f"Bluetooth is not available: {e}")
+        return
+    print("Bluetooth ready")
+    while True:
+        try:
+            client, _ = server.accept()
+            with client:
+                client.settimeout(10)
+                line = b""
+                while not line.endswith(b"\n") and len(line) < 4000:
+                    part = client.recv(1024)
+                    if not part:
+                        break
+                    line += part
+                try:
+                    m = json.loads(line)
+                    answer = "OK " + handle(m["time"], m["sig"], m["body"])
+                except Exception as e:
+                    answer = f"ERROR {e}"
+                client.sendall((answer + "\n").encode())
+                time.sleep(0.5)
+        except OSError:
+            time.sleep(1)
+
+
 class Handler(BaseHTTPRequestHandler):
     def reply(self, status, text):
         self.send_response(status)
@@ -70,16 +115,9 @@ class Handler(BaseHTTPRequestHandler):
             body = self.rfile.read(length).decode()
             stamp = self.headers.get("X-Time", "")
             sig = self.headers.get("X-Sig", "")
-            good = hmac.new(CODE.encode(), f"{stamp}\n{body}".encode(), hashlib.sha256).hexdigest()
-            now = time.time()
-            if not hmac.compare_digest(sig.encode(), good.encode()) or abs(now - int(stamp) / 1000) > 90 or sig in used:
-                time.sleep(1)
-                return self.reply(403, "wrong code or clock")
-            used[sig] = now
-            for old in [s for s, t in list(used.items()) if now - t > 200]:
-                used.pop(old, None)
-            data = json.loads(body)
-            self.reply(200, run(data.get("action", ""), data.get("value", "")))
+            self.reply(200, handle(stamp, sig, body))
+        except PermissionError as e:
+            self.reply(403, str(e))
         except Exception as e:
             self.reply(400, str(e))
 
@@ -97,6 +135,7 @@ def discovery():
 
 
 threading.Thread(target=discovery, daemon=True).start()
+threading.Thread(target=bluetooth_server, daemon=True).start()
 print(f"Jarvis companion running on '{NAME}'")
 print(f"Pairing code: {CODE}")
 ThreadingHTTPServer(("", 8765), Handler).serve_forever()
