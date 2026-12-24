@@ -259,8 +259,8 @@ class MainActivity : AppCompatActivity() {
 
     /** Shows the hologram face or the orb, depending on the saved look. */
     private fun applyLook() {
-        var look = prefs.getString("look", "face").orEmpty()
-        if (look == "photo" && !PhotoHoloView.file(this).exists()) look = "face"
+        var look = prefs.getString("look", "orb").orEmpty()
+        if (look == "photo" && !PhotoHoloView.file(this).exists()) look = "orb"
         val stamp = look + if (look == "photo") PhotoHoloView.file(this).lastModified() else 0L
         if (stamp.toString() == shownLook) return
         shownLook = stamp.toString()
@@ -268,7 +268,7 @@ class MainActivity : AppCompatActivity() {
         val v = when (look) {
             "orb" -> OrbView(this)
             "photo" -> PhotoHoloView(this)
-            else -> FaceView(this)
+            else -> OrbView(this)
         }
         avatarBox.addView(v, android.widget.FrameLayout.LayoutParams(-1, -1))
     }
@@ -305,11 +305,10 @@ class MainActivity : AppCompatActivity() {
     private fun showLook() {
         AlertDialog.Builder(this)
             .setTitle("How should Jarvis look?")
-            .setItems(arrayOf("Hologram face", "Glowing orb", "Hologram from a photo I choose")) { _, i ->
+            .setItems(arrayOf("Glowing orb", "Hologram from a photo I choose")) { _, i ->
                 when (i) {
-                    0 -> { prefs.edit().putString("look", "face").apply(); applyLook() }
-                    1 -> { prefs.edit().putString("look", "orb").apply(); applyLook() }
-                    2 -> pickAvatar.launch("image/*")
+                    0 -> { prefs.edit().putString("look", "orb").apply(); applyLook() }
+                    1 -> pickAvatar.launch("image/*")
                 }
             }
             .show()
@@ -317,7 +316,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun showMenu() {
         val items = arrayOf(
-            "Look (face, orb, photo)",
+            "Look (orb or photo)",
             "Settings",
             "Permissions",
             "Screen control (accessibility)",

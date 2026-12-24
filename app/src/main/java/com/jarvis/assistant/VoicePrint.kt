@@ -212,7 +212,15 @@ object VoicePrint {
         val sigma = DoubleArray(DIMS) { o.getJSONArray("sigma").getDouble(it) }
         val strict = prefs.getFloat("vl_strict", 1f).toDouble()
         val d = distance(x, mu, sigma)
-        return Pair(d <= o.getDouble("threshold") * strict, d)
+        val limit = o.getDouble("threshold") * strict
+        // A clear match nudges the saved voice slightly toward how you sound now (different rooms, tired, a cold).
+        if (d <= limit * 0.55) {
+            val ma = o.getJSONArray("mu")
+            for (i in 0 until DIMS) ma.put(i, mu[i] * 0.97 + x[i] * 0.03)
+            o.put("mu", ma)
+            prefs.edit().putString("voiceprint", o.toString()).apply()
+        }
+        return Pair(d <= limit, d)
     }
 
     fun toWav(pcm: ShortArray): ByteArray {
@@ -237,6 +245,10 @@ object VoiceLock {
 
     @Volatile
     var cancelRequested = false
+
+    /** True when the voice is being learned only to be remembered, without switching voice recognition on. */
+    @Volatile
+    var keepOff = false
 
     fun active(p: SharedPreferences) = p.getBoolean("vl_enabled", false) && VoicePrint.isEnrolled(p)
 }

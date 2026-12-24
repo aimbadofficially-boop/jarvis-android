@@ -277,6 +277,8 @@ class JarvisService : Service() {
     private suspend fun enroll() {
         VoiceLock.enrollRequested = false
         VoiceLock.cancelRequested = false
+        val keepOff = VoiceLock.keepOff
+        VoiceLock.keepOff = false
         // Free the microphone, and don't start while the app is still talking.
         listener.stop()
         while (JarvisState.value == "speaking") delay(300)
@@ -285,12 +287,13 @@ class JarvisService : Service() {
             "Please say: Jarvis, what is the weather like today, and what is on my calendar?",
             "Now say: Open my music, set a timer for ten minutes, and remind me to call home.",
             "Again, say: The quick brown fox jumps over the lazy dog near the old river.",
-            "Last one, say: Good morning Jarvis, please tell me the news and keep it short.",
+            "Next, say: Good morning Jarvis, please tell me the news and keep it short.",
+            "Last one, say: Send a message to my friend, turn the volume down, and play something relaxing.",
         )
-        sayLine("Let's set up voice recognition. Say stop at any time to cancel. I'll ask you to say four sentences. Speak naturally, in a quiet place.")
+        sayLine("Let's set up voice recognition. Say stop at any time to cancel. I'll ask you to say five sentences. Speak naturally, in a quiet place.")
         val samples = ArrayList<DoubleArray>()
         var tries = 0
-        while (samples.size < 4 && tries < 10 && !VoiceLock.cancelRequested) {
+        while (samples.size < 5 && tries < 12 && !VoiceLock.cancelRequested) {
             tries++
             sayLine(phrases[samples.size])
             if (VoiceLock.cancelRequested) break
@@ -305,7 +308,7 @@ class JarvisService : Service() {
                 return
             }
             if (VoiceLock.cancelRequested) break
-            val said = (ev as? MicStream.Event.Speech)?.let { transcribe(it.pcm) }.orEmpty()
+            val said = if (prefs.getString("fish", "").isNullOrBlank()) "" else (ev as? MicStream.Event.Speech)?.let { transcribe(it.pcm) }.orEmpty()
             if (Regex("\\b(stop|cancel|never ?mind|quit)\\b", RegexOption.IGNORE_CASE).containsMatchIn(said)) {
                 VoiceLock.cancelRequested = true
                 break
@@ -317,10 +320,14 @@ class JarvisService : Service() {
         if (VoiceLock.cancelRequested) {
             VoiceLock.cancelRequested = false
             sayLine("Okay, voice setup cancelled.")
-        } else if (samples.size >= 3) {
+        } else if (samples.size >= 4) {
             VoicePrint.enroll(prefs, samples)
-            prefs.edit().putBoolean("vl_enabled", true).apply()
-            sayLine("Voice recognition is on. I'll only respond to your voice.")
+            if (keepOff) {
+                sayLine("Got it. I'll remember your voice. Say activate voice recognition whenever you want me to listen only to you.")
+            } else {
+                prefs.edit().putBoolean("vl_enabled", true).apply()
+                sayLine("Voice recognition is on. I'll only respond to your voice.")
+            }
         } else {
             sayLine("That didn't work. Say activate voice recognition to try again.")
         }
