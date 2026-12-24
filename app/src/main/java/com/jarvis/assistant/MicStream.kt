@@ -75,11 +75,7 @@ object MicStream {
                 if (inSpeech) {
                     speech.add(buf)
                     val silentFor = now - lastLoud
-<<<<<<< HEAD
-                    if (silentFor > (if (enrolling) 1300 else 800) || now - speechStart > 15000) {
-=======
-                    if (silentFor > 600 || now - speechStart > 15000) {
->>>>>>> e8b6732 (Game controls (hold, drag, two fingers, tap repeat, play_game), prompt caching, faster end-of-speech, better mic)
+                    if (silentFor > (if (enrolling) 1300 else 600) || now - speechStart > 15000) {
                         val voiced = lastLoud - speechStart
                         inSpeech = false
                         if (voiced >= (if (enrolling) 250 else 600)) {
