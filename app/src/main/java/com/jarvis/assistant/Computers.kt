@@ -95,7 +95,7 @@ object Computers {
         }
     }
 
-    private fun sendDirect(ctx: Context, ip: String, code: String, action: String, value: String): String {
+    private fun sendDirect(ctx: Context, ip: String, code: String, action: String, value: String, wait: Int = 8000): String {
         val body = JSONObject().put("action", action).put("value", value).toString()
         val time = System.currentTimeMillis().toString()
         val sig = hex(hmac(code, "$time\n$body"))
@@ -104,7 +104,7 @@ object Computers {
         val c = (if (net != null) net.openConnection(url) else url.openConnection()) as HttpURLConnection
         c.requestMethod = "POST"
         c.connectTimeout = 1500
-        c.readTimeout = 8000
+        c.readTimeout = wait
         c.doOutput = true
         c.setRequestProperty("X-Time", time)
         c.setRequestProperty("X-Sig", sig)
@@ -134,13 +134,13 @@ object Computers {
         return text
     }
 
-    private fun sendRelay(code: String, action: String, value: String): String {
+    private fun sendRelay(code: String, action: String, value: String, wait: Long = 25000): String {
         val id = ByteArray(8).also { SecureRandom().nextBytes(it) }.let { hex(it) }
         val cmd = JSONObject().put("t", "cmd").put("id", id).put("time", System.currentTimeMillis())
             .put("action", action).put("value", value)
         val sent = JSONObject(http("POST", RELAY + topic(code), seal(code, cmd.toString().toByteArray())))
         val since = sent.optString("id")
-        val end = System.currentTimeMillis() + 25000
+        val end = System.currentTimeMillis() + wait
         while (System.currentTimeMillis() < end) {
             Thread.sleep(900)
             val lines = http("GET", RELAY + topic(code) + "/json?poll=1&since=$since", timeout = 10000).lines().filter { it.isNotBlank() }
@@ -160,15 +160,16 @@ object Computers {
 
     /** Direct first, because it is quicker, then the internet relay. */
     private fun send(ctx: Context, pc: JSONObject?, code: String, action: String, value: String): String {
+        val slow = action == "chat"
         val ips = pc?.optJSONArray("ips")
         if (ips != null) {
             for (k in 0 until ips.length()) {
-                try { return sendDirect(ctx, ips.getString(k), code, action, value) }
+                try { return sendDirect(ctx, ips.getString(k), code, action, value, if (slow) 70000 else 8000) }
                 catch (e: Refused) { throw e }
                 catch (e: java.io.IOException) { /* not reachable that way */ }
             }
         }
-        return sendRelay(code, action, value)
+        return sendRelay(code, action, value, if (slow) 70000L else 25000L)
     }
 
     // ---------------- public ----------------

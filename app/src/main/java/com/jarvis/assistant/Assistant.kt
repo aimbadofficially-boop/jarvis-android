@@ -169,11 +169,29 @@ class Assistant(
     }
 
     suspend fun speak(text: String) {
+        if (quietOnce) { quietOnce = false; return }
         refreshVoice()
         voice.speak(text)
     }
 
+    /** Set while the phone is acting as a computer's microphone: the answer is on the computer, so the phone stays quiet. */
+    @Volatile
+    private var quietOnce = false
+
+    private val micOff = Regex("(stop|turn off|disable|end|quit|exit|cancel).{0,30}(mic|microphone)|(use|back to).{0,12}(my |the )?phone.{0,10}(own|brain|assistant|again)|back to (the )?phone", RegexOption.IGNORE_CASE)
+
     suspend fun ask(text: String, image: String? = null): String {
+        val pcMic = prefs.getString("pc_mic", "").orEmpty()
+        if (pcMic.isNotEmpty() && image == null) {
+            if (micOff.containsMatchIn(text)) {
+                prefs.edit().remove("pc_mic").apply()
+                return "Okay, I'm listening for myself again. Your phone isn't the computer's microphone any more."
+            }
+            val r = withContext(Dispatchers.IO) {
+                try { Computers.run(ctx, pcMic, "chat", text) } catch (e: Exception) { "Couldn't reach the computer: ${e.message}" }
+            }
+            return if (r.startsWith("Done: ")) { quietOnce = true; r.removePrefix("Done: ") } else r
+        }
         if (!Net.online(ctx)) return offline(text)
         val b = thinker() ?: throw Exception(configProblem() ?: "Jarvis isn't set up yet.")
         refreshVoice()
@@ -299,6 +317,7 @@ class Assistant(
         .put(tool("cancel_reminder", "Cancel a reminder by its id number or by words from its text, or 'all'.", Triple("which", "string", "Id, words from the reminder, or all")))
         .put(tool("bluetooth_status", "List connected and paired Bluetooth devices."))
         .put(tool("bluetooth_settings", "Open the phone's Bluetooth settings, so you can then use screen control to switch it on or off or connect a device."))
+        .put(tool("phone_as_mic", "Use this phone as the microphone for a paired computer: what the user says is sent to the computer's Jarvis, which answers on the computer. Use when the user has no microphone on the computer. Turning it off returns to normal.", Triple("computer", "string", "Computer name, or empty string if only one is paired"), Triple("on", "boolean", "true to start, false to stop")))
         .put(tool("pair_computer", "Pair with a computer using the code shown in the Jarvis PC app. The user confirms first.", Triple("code", "string", "Pairing code the user read from the PC app")))
         .put(tool("computer_action", "Control a paired computer.", Triple("name", "string", "Computer name, or empty string if only one is paired"), Triple("action", "string", "play_pause, next, previous, volume_up, volume_down, mute, lock, sleep, shutdown, restart, wake or open_url"), Triple("value", "string", "Web link for open_url, otherwise empty string")))
         .put(tool("list_computers", "List paired computers."))
@@ -736,6 +755,23 @@ class Assistant(
             "cancel_reminder" -> Reminders.cancel(ctx, i.getString("which"))
             "bluetooth_status" -> Bluetooth.status(ctx)
             "bluetooth_settings" -> Bluetooth.openSettings(launcher())
+            "phone_as_mic" -> {
+                if (!i.getBoolean("on")) {
+                    prefs.edit().remove("pc_mic").apply()
+                    "Okay, your phone isn't the computer's microphone any more."
+                } else {
+                    val all = Computers.list(ctx)
+                    val n = i.optString("computer", "")
+                    val k = all.split(", ").firstOrNull { it.equals(n, true) } ?: all.split(", ").singleOrNull { n.isBlank() || it.contains(n, true) }
+                    if (all == "none") "No computer is paired yet. Pair one first with the code from the PC app."
+                    else if (k == null) "Which computer? Paired: $all"
+                    else {
+                        prefs.edit().putString("pc_mic", k).apply()
+                        if (!JarvisService.running) JarvisService.start(ctx)
+                        "Done. Your phone is now $k's microphone. Everything you say goes to the computer, and it answers there. Say stop being the computer's mic to go back."
+                    }
+                }
+            }
             "pair_computer" -> {
                 val code = i.getString("code")
                 if (!secure("Pair with the computer that shows this code?")) "The user said no."

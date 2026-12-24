@@ -125,6 +125,19 @@ func execute(action, value string) (string, error) {
 	case action == "open_url" && web(value):
 		shellOpen(value)
 		return "opened", nil
+	case action == "chat":
+		// The phone is this computer's microphone: its words are shown here and answered here.
+		noteMu.Lock()
+		notes = append(notes, ">"+clip(value, 500))
+		noteMu.Unlock()
+		reply, err := chat(value)
+		if err != nil {
+			reply = "Sorry boss: " + err.Error()
+		}
+		noteMu.Lock()
+		notes = append(notes, reply)
+		noteMu.Unlock()
+		return reply, nil
 	default:
 		if err := control(action); err != nil {
 			return "", err
