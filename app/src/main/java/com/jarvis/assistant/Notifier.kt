@@ -35,22 +35,13 @@ object Notifier {
         nm.notify((System.currentTimeMillis() % Int.MAX_VALUE).toInt(), n)
         return "Notification sent."
     }
-
-    fun remind(ctx: Context, minutes: Int, message: String): String {
-        val m = minutes.coerceIn(1, 7 * 24 * 60)
-        val intent = Intent(ctx, ReminderReceiver::class.java).putExtra("text", message)
-        val pi = PendingIntent.getBroadcast(
-            ctx, (System.currentTimeMillis() % Int.MAX_VALUE).toInt(), intent,
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        )
-        val am = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + m * 60_000L, pi)
-        return "Reminder set for $m minutes from now. It may be lost if the phone restarts."
-    }
 }
 
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        Notifier.post(context, "Jarvis reminder", intent.getStringExtra("text").orEmpty())
+        when (intent.action) {
+            Reminders.ACTION -> Reminders.onAlarm(context, intent.getIntExtra("id", -1))
+            Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED -> Reminders.restore(context)
+        }
     }
 }

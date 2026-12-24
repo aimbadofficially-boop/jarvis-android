@@ -43,7 +43,12 @@
         android:usesCleartextTraffic="true"
         android:theme="@style/Theme.Jarvis">
 
-        <receiver android:name=".ReminderReceiver" android:exported="false" />
+        <receiver android:name=".ReminderReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
 
         <receiver android:name=".JarvisWidget" android:exported="false" android:label="Jarvis">
             <intent-filter>
