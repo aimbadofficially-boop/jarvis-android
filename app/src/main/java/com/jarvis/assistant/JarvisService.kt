@@ -193,7 +193,15 @@ class JarvisService : Service() {
 
     /** Listens for one spoken reply. With voice lock on, only your voice counts and it is transcribed by Fish Audio. */
     private suspend fun hear(timeoutMs: Long = 9000): String? {
-        if (!VoiceLock.active(prefs)) return Bluetooth.withHeadsetMic(this) { listener.listenOnce() }
+        if (VoiceLock.active(prefs)) return micHear(timeoutMs)
+        // Android's recognizer beeps, so it is only the fallback for when Fish Audio can't be used.
+        return Bluetooth.withHeadsetMic(this) { if (beepless()) micHear(timeoutMs) else listener.listenOnce() }
+    }
+
+    /** True when Jarvis can record and transcribe by himself, with no recognizer beep. */
+    private fun beepless() = !prefs.getString("fish", "").isNullOrBlank() && Net.online(this)
+
+    private suspend fun micHear(timeoutMs: Long): String? {
         val end = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < end) {
             val ev = try {
@@ -206,7 +214,7 @@ class JarvisService : Service() {
             when (ev) {
                 null -> return null
                 is MicStream.Event.Speech -> {
-                    if (!VoicePrint.check(prefs, ev.pcm).first) {
+                    if (VoiceLock.active(prefs) && !VoicePrint.check(prefs, ev.pcm).first) {
                         rejectNote()
                         continue
                     }
@@ -375,6 +383,10 @@ class JarvisService : Service() {
             when {
                 VoiceLock.active(prefs) -> lockStep(wake, clap)
                 wake && mediaBusy() -> mediaStep(clap)
+                wake && beepless() -> {
+                    sayPending()
+                    lockStep(wake, clap)
+                }
                 wake -> wakeStep(clap)
                 clap -> clapStep()
                 else -> {
@@ -483,7 +495,7 @@ class JarvisService : Service() {
             is MicStream.Event.Clap -> if (clap) answerTrigger()
             is MicStream.Event.Speech -> {
                 if (!wake) return
-                if (!VoicePrint.check(prefs, ev.pcm).first) {
+                if (VoiceLock.active(prefs) && !VoicePrint.check(prefs, ev.pcm).first) {
                     rejectNote()
                     return
                 }
@@ -501,7 +513,8 @@ class JarvisService : Service() {
         }
     }
 
-    private suspend fun wakeStep(clapAware: Boolean) {
+    /** Reads out waiting alerts such as calls and low battery. */
+    private suspend fun sayPending() {
         var spoken = 0
         while (spoken < 3) {
             val note = JarvisNotificationService.pending.poll() ?: break
@@ -510,6 +523,10 @@ class JarvisService : Service() {
             spoken++
         }
         JarvisNotificationService.pending.clear()
+    }
+
+    private suspend fun wakeStep(clapAware: Boolean) {
+        sayPending()
         var clapped = false
         val detector = LevelClapDetector()
         var speaking = false

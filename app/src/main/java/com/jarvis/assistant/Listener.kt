@@ -9,7 +9,14 @@ import android.os.Looper
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import kotlin.coroutines.resume
 
 /**
@@ -56,7 +63,10 @@ object Quiet {
     }
 }
 
-/** Listens for one phrase with Android's speech recognizer. Call from the main thread. */
+/**
+ * Listens for one phrase. With a Fish Audio key and internet it records the microphone itself, which never beeps.
+ * Android's speech recognizer is only the fallback. Call from the main thread.
+ */
 class Listener(context: Context) {
     private val ctx = context.applicationContext
     private val main = Handler(Looper.getMainLooper())
@@ -82,8 +92,58 @@ class Listener(context: Context) {
     /** Returns the best guess, or null if nothing was understood. */
     suspend fun listenOnce(): String? = listen().firstOrNull()
 
-    /** Returns every guess the recognizer made, best first. Empty if nothing was understood. */
-    suspend fun listen(onLevel: ((Float, Boolean) -> Unit)? = null): List<String> = suspendCancellableCoroutine { c ->
+    /** Returns every guess, best first. Empty if nothing was understood. */
+    suspend fun listen(onLevel: ((Float, Boolean) -> Unit)? = null): List<String> {
+        val key = ctx.getSharedPreferences("jarvis", Context.MODE_PRIVATE).getString("fish", "").orEmpty()
+        return if (key.isNotBlank() && Net.online(ctx)) listenQuietly(key) else listenWithRecognizer(onLevel)
+    }
+
+    private var micJob: Deferred<List<String>>? = null
+
+    /** Records until a phrase ends, then has Fish Audio turn it into text. */
+    private suspend fun listenQuietly(key: String): List<String> {
+        stop()
+        lastError = 0
+        JarvisState.value = "listening"
+        try {
+            return coroutineScope {
+                val job = async {
+                    val end = System.currentTimeMillis() + 9000
+                    var speech: ShortArray? = null
+                    while (speech == null && System.currentTimeMillis() < end) {
+                        val ev = MicStream.next(maxOf(1L, end - System.currentTimeMillis())) ?: break
+                        if (ev is MicStream.Event.Speech) speech = ev.pcm
+                    }
+                    val pcm = speech
+                    if (pcm == null) {
+                        lastError = SpeechRecognizer.ERROR_SPEECH_TIMEOUT
+                        emptyList()
+                    } else {
+                        val text = withContext(Dispatchers.IO) { FishAudio.transcribe(key, VoicePrint.toWav(pcm)) }
+                        listOf(text).filter { it.isNotBlank() }
+                    }
+                }
+                micJob = job
+                try {
+                    job.await()
+                } catch (e: CancellationException) {
+                    ensureActive() // only stop() or interrupt() cancelled the recording
+                    emptyList()
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            lastError = if (e is IllegalStateException) SpeechRecognizer.ERROR_AUDIO else SpeechRecognizer.ERROR_NETWORK
+            Transcript.add(ctx, "Jarvis: (I couldn't hear that. ${e.message?.take(100).orEmpty()})")
+            return emptyList()
+        } finally {
+            micJob = null
+            if (JarvisState.value == "listening") JarvisState.value = "idle"
+        }
+    }
+
+    private suspend fun listenWithRecognizer(onLevel: ((Float, Boolean) -> Unit)?): List<String> = suspendCancellableCoroutine { c ->
         stop()
         JarvisState.value = "listening"
         val r = SpeechRecognizer.createSpeechRecognizer(ctx)
@@ -154,10 +214,12 @@ class Listener(context: Context) {
 
     /** Ends the current listen right away with no result (used when a clap is heard). Call from the main thread. */
     fun interrupt() {
+        micJob?.cancel()
         currentFinish?.invoke(emptyList())
     }
 
     fun stop() {
+        micJob?.cancel()
         try { rec?.destroy() } catch (e: Exception) {}
         rec = null
         Quiet.releaseSoon()
