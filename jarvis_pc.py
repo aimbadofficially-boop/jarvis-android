@@ -127,9 +127,33 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(400, str(e))
 
 
+def local_ips():
+    """This computer's addresses, so you can see which network the phone should be on."""
+    found = set()
+    try:
+        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+            if not info[4][0].startswith("127."):
+                found.add(info[4][0])
+    except OSError:
+        pass
+    try:
+        probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        probe.connect(("10.255.255.255", 1))
+        found.add(probe.getsockname()[0])
+        probe.close()
+    except OSError:
+        pass
+    return sorted(found)
+
+
 def discovery():
-    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    s.bind(("", 8766))
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        s.bind(("", 8766))
+    except OSError as e:
+        print(f"Could not start phone discovery ({e}). Is another copy of jarvis_pc.py already running?")
+        return
     while True:
         try:
             data, address = s.recvfrom(64)
@@ -139,8 +163,28 @@ def discovery():
             pass
 
 
-threading.Thread(target=discovery, daemon=True).start()
-threading.Thread(target=bluetooth_server, daemon=True).start()
-print(f"Jarvis companion running on '{NAME}'")
-print(f"Pairing code: {CODE}")
-ThreadingHTTPServer(("", 8765), Handler).serve_forever()
+def main():
+    threading.Thread(target=discovery, daemon=True).start()
+    threading.Thread(target=bluetooth_server, daemon=True).start()
+    print(f"Jarvis companion running on '{NAME}'")
+    print(f"Pairing code: {CODE}")
+    ips = local_ips()
+    if ips:
+        print("This computer's network addresses: " + ", ".join(ips))
+    print("Phone and computer must be on the same network (home Wi-Fi, USB tethering or hotspot). No internet needed.")
+    try:
+        ThreadingHTTPServer(("", 8765), Handler).serve_forever()
+    except OSError as e:
+        print(f"Could not start: {e}")
+        print("Is another copy of jarvis_pc.py already running? Close it and try again.")
+        input("Press Enter to close...")
+    except KeyboardInterrupt:
+        pass
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception as e:
+        print(f"Crashed: {e}")
+        input("Press Enter to close...")
