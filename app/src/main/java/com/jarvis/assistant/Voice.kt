@@ -120,7 +120,9 @@ class Voice(private val ctx: Context) {
         }
     }
 
-    private suspend fun speakLocal(text: String) {
+    private suspend fun speakLocal(input: String) {
+        // The phone's own voice can't sing and would read the cue out loud.
+        val text = input.replace("[singing] ", "")
         if (text.isBlank()) return
         val ready = ttsReady ?: CompletableDeferred<Boolean>().also { d ->
             ttsReady = d
