@@ -76,7 +76,12 @@ def bluetooth_server():
         server.bind(("00:00:00:00:00:00", 4))
         server.listen(1)
     except (AttributeError, OSError) as e:
-        print(f"Bluetooth is not available: {e}")
+        code = getattr(e, "winerror", None) or getattr(e, "errno", None)
+        print(f"Bluetooth is not available on this computer ({e}).")
+        if code in (10050, 10049, 10047, 10051, 97, 19, 99):
+            print("This usually means the PC has no Bluetooth adapter, or it is switched off or has no driver.")
+        print("That's fine: Jarvis still works over Wi-Fi. If the phone has no internet, turn on the phone's")
+        print("hotspot (or USB tethering) and join this PC to it. No internet is needed for that.")
         return
     print("Bluetooth ready")
     while True:

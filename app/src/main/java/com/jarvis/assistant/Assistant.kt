@@ -717,7 +717,7 @@ class Assistant(
             "bluetooth_status" -> Bluetooth.status(ctx)
             "bluetooth_settings" -> Bluetooth.openSettings(launcher())
             "find_computers" -> withContext(Dispatchers.IO) {
-                try { Computers.find() } catch (e: Exception) { "Search failed: ${e.message}" }
+                try { Computers.find(ctx) } catch (e: Exception) { "Search failed: ${e.message}" }
             }
             "pair_computer" -> {
                 val n = i.getString("name")
