@@ -177,6 +177,32 @@ class JarvisAccessibilityService : AccessibilityService() {
         return dispatchGesture(g, null, null)
     }
 
+    /** Presses and holds one spot for [ms] milliseconds (walk forward, charge a shot, hold a button). */
+    fun holdAt(x: Float, y: Float, ms: Long): Boolean {
+        val path = Path().apply { moveTo(x, y) }
+        val g = GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, ms.coerceIn(50, 8000))).build()
+        return dispatchGesture(g, null, null)
+    }
+
+    /** Drags from one spot to another over [ms] milliseconds (steer a joystick, look around, aim). */
+    fun drag(x1: Float, y1: Float, x2: Float, y2: Float, ms: Long): Boolean {
+        val path = Path().apply { moveTo(x1, y1); lineTo(x2, y2) }
+        val g = GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, ms.coerceIn(50, 8000))).build()
+        return dispatchGesture(g, null, null)
+    }
+
+    /** Two fingers at once for [ms] milliseconds: for example hold a joystick with one and tap jump with the other. */
+    fun twoFingers(a1: Float, b1: Float, a2: Float, b2: Float, c1: Float, d1: Float, c2: Float, d2: Float, ms: Long): Boolean {
+        val d = ms.coerceIn(50, 8000)
+        val p1 = Path().apply { moveTo(a1, b1); if (a1 != a2 || b1 != b2) lineTo(a2, b2) }
+        val p2 = Path().apply { moveTo(c1, d1); if (c1 != c2 || d1 != d2) lineTo(c2, d2) }
+        val g = GestureDescription.Builder()
+            .addStroke(GestureDescription.StrokeDescription(p1, 0, d))
+            .addStroke(GestureDescription.StrokeDescription(p2, 0, d))
+            .build()
+        return dispatchGesture(g, null, null)
+    }
+
     fun tapAt(x: Float, y: Float): Boolean {
         val path = Path().apply { moveTo(x, y) }
         val g = GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, 60)).build()

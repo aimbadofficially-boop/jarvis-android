@@ -110,12 +110,19 @@ class Brain(
         return sb.toString().trim()
     }
 
+    /** The tool list never changes, so mark its end as cacheable. Anthropic then skips re-reading it, which makes every reply faster. */
+    private fun cachedTools(): JSONArray {
+        val copy = JSONArray(tools.toString())
+        if (copy.length() > 0) copy.getJSONObject(copy.length() - 1).put("cache_control", JSONObject().put("type", "ephemeral"))
+        return copy
+    }
+
     private fun post(): JSONObject {
         val body = JSONObject()
             .put("model", "claude-sonnet-5-5")
             .put("max_tokens", 400)
             .put("system", system())
-            .put("tools", tools)
+            .put("tools", cachedTools())
             .put("messages", messages)
         val conn = URL("https://api.anthropic.com/v1/messages").openConnection() as HttpURLConnection
         conn.requestMethod = "POST"

@@ -28,6 +28,11 @@ object MicStream {
             rec.release()
             throw IllegalStateException("The microphone isn't available.")
         }
+        try {
+            if (android.media.audiofx.NoiseSuppressor.isAvailable()) android.media.audiofx.NoiseSuppressor.create(rec.audioSessionId)
+        } catch (e: Exception) {
+            // not available on this phone; carry on
+        }
         val deadline = if (timeoutMs > 0) System.currentTimeMillis() + timeoutMs else Long.MAX_VALUE
         val claps = ClapTracker()
         val preRoll = ArrayDeque<ShortArray>()
@@ -70,7 +75,11 @@ object MicStream {
                 if (inSpeech) {
                     speech.add(buf)
                     val silentFor = now - lastLoud
+<<<<<<< HEAD
                     if (silentFor > (if (enrolling) 1300 else 800) || now - speechStart > 15000) {
+=======
+                    if (silentFor > 600 || now - speechStart > 15000) {
+>>>>>>> e8b6732 (Game controls (hold, drag, two fingers, tap repeat, play_game), prompt caching, faster end-of-speech, better mic)
                         val voiced = lastLoud - speechStart
                         inSpeech = false
                         if (voiced >= (if (enrolling) 250 else 600)) {
