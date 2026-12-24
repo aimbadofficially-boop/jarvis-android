@@ -180,7 +180,31 @@ class Assistant(
 
     private val micOff = Regex("(stop|turn off|disable|end|quit|exit|cancel).{0,30}(mic|microphone)|(use|back to).{0,12}(my |the )?phone.{0,10}(own|brain|assistant|again)|back to (the )?phone", RegexOption.IGNORE_CASE)
 
+    private val hexWords = mapOf(
+        "zero" to "0", "oh" to "0", "one" to "1", "won" to "1", "two" to "2", "to" to "2", "too" to "2", "three" to "3", "four" to "4", "for" to "4",
+        "five" to "5", "six" to "6", "seven" to "7", "eight" to "8", "ate" to "8", "nine" to "9",
+        "a" to "a", "ay" to "a", "b" to "b", "be" to "b", "bee" to "b", "c" to "c", "see" to "c", "sea" to "c", "d" to "d", "dee" to "d",
+        "e" to "e", "f" to "f", "eff" to "f", "ef" to "f",
+    )
+
+    /** Turns a spoken or typed pairing code ("be one eight d 7389...") into its letters and digits, or null if it isn't one. */
+    private fun spokenCode(raw: String): String? {
+        val sb = StringBuilder()
+        for (w in raw.lowercase().split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }) {
+            if (w.all { it in '0'..'9' || it in 'a'..'f' } && w !in hexWords) sb.append(w)
+            else hexWords[w]?.let { sb.append(it) } ?: return null
+        }
+        return sb.toString().takeIf { it.length in 12..32 }
+    }
+
     suspend fun ask(text: String, image: String? = null): String {
+        Regex("pair (?:with )?(?:my |the )?(?:computer|pc|laptop)(.*)", RegexOption.IGNORE_CASE).find(text)?.let { m ->
+            val code = spokenCode(m.groupValues[1])
+            if (code != null) return withContext(Dispatchers.IO) {
+                try { Computers.pair(ctx, code) } catch (e: Exception) { "Pairing failed: ${e.message}" }
+            }
+            return "I didn't catch a full pairing code. Say pair my computer, then read all the letters and numbers the PC app shows, slowly."
+        }
         val pcMic = prefs.getString("pc_mic", "").orEmpty()
         if (pcMic.isNotEmpty() && image == null) {
             if (micOff.containsMatchIn(text)) {

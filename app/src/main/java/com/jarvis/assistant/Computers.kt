@@ -95,7 +95,7 @@ object Computers {
         }
     }
 
-    private fun sendDirect(ctx: Context, ip: String, code: String, action: String, value: String, wait: Int = 8000): String {
+    private fun sendDirect(ctx: Context, ip: String, code: String, action: String, value: String, wait: Int = 8000, connect: Int = 1500): String {
         val body = JSONObject().put("action", action).put("value", value).toString()
         val time = System.currentTimeMillis().toString()
         val sig = hex(hmac(code, "$time\n$body"))
@@ -103,7 +103,7 @@ object Computers {
         val net = networkFor(ctx, ip)
         val c = (if (net != null) net.openConnection(url) else url.openConnection()) as HttpURLConnection
         c.requestMethod = "POST"
-        c.connectTimeout = 1500
+        c.connectTimeout = connect
         c.readTimeout = wait
         c.doOutput = true
         c.setRequestProperty("X-Time", time)
@@ -174,12 +174,47 @@ object Computers {
 
     // ---------------- public ----------------
 
-    /** Pairs with the PC that shows [code]. */
+    /** Looks for the PC on the networks this phone is on (same Wi-Fi, hotspot or USB cable), for when there is no internet. */
+    private fun scanLocal(ctx: Context, code: String): String? {
+        val bases = LinkedHashSet<String>()
+        try {
+            java.net.NetworkInterface.getNetworkInterfaces()?.toList().orEmpty().forEach { ni ->
+                if (ni.isUp && !ni.isLoopback) ni.interfaceAddresses.forEach { ia ->
+                    val a = ia.address
+                    if (a is java.net.Inet4Address && ia.networkPrefixLength <= 30) bases.add(a.hostAddress!!.substringBeforeLast("."))
+                }
+            }
+        } catch (e: Exception) {
+            return null
+        }
+        val hosts = bases.flatMap { b -> (1..254).map { "$b.$it" } }
+        if (hosts.isEmpty()) return null
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(48)
+        val found = java.util.concurrent.atomic.AtomicReference<String?>(null)
+        try {
+            val jobs = hosts.map { ip ->
+                pool.submit {
+                    if (found.get() == null) try {
+                        val r = sendDirect(ctx, ip, code, "ping", "", wait = 2500, connect = 350)
+                        if (r.startsWith("{")) found.compareAndSet(null, r)
+                    } catch (e: Exception) {
+                        // not the computer
+                    }
+                }
+            }
+            jobs.forEach { try { it.get(20, java.util.concurrent.TimeUnit.SECONDS) } catch (e: Exception) {} }
+        } finally {
+            pool.shutdownNow()
+        }
+        return found.get()
+    }
+
+    /** Pairs with the PC that shows [code]. Uses the internet relay, or the local network if there is no internet. */
     fun pair(ctx: Context, code: String): String {
         val clean = code.lowercase().filter { it.isLetterOrDigit() }
         if (clean.length < 12) return "That code looks too short. Read the whole code from the Jarvis PC app."
         val info = try {
-            JSONObject(sendRelay(clean, "ping", ""))
+            JSONObject(if (Net.online(ctx)) sendRelay(clean, "ping", "") else (scanLocal(ctx, clean) ?: throw java.io.IOException("No internet, and I couldn't find the computer on this network either. Join the same network or use USB tethering.")))
         } catch (e: Refused) {
             return "The computer refused: ${e.message}"
         } catch (e: java.io.IOException) {
