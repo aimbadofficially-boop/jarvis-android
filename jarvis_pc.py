@@ -1,0 +1,102 @@
+"""Jarvis PC companion. Run it on your computer (Python 3):  python jarvis_pc.py
+Only use it on your home Wi-Fi."""
+import ctypes, hashlib, hmac, json, os, platform, secrets, socket, subprocess, threading, time, uuid, webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+CODE_FILE = os.path.join(os.path.expanduser("~"), ".jarvis_pc_code")
+NAME = socket.gethostname()[:40]
+MAC = ":".join(f"{(uuid.getnode() >> s) & 255:02x}" for s in range(40, -1, -8))
+SYSTEM = platform.system()
+used = {}
+
+
+def load_code():
+    if os.path.exists(CODE_FILE):
+        with open(CODE_FILE) as f:
+            return f.read().strip()
+    code = secrets.token_hex(6)
+    with open(CODE_FILE, "w") as f:
+        f.write(code)
+    return code
+
+
+CODE = load_code()
+KEYS = {"play_pause": 0xB3, "next": 0xB0, "previous": 0xB1,
+        "volume_up": 0xAF, "volume_down": 0xAE, "mute": 0xAD}
+POWER = {
+    "Windows": {"lock": "rundll32.exe user32.dll,LockWorkStation",
+                "sleep": "rundll32.exe powrprof.dll,SetSuspendState 0,1,0",
+                "shutdown": "shutdown /s /t 10", "restart": "shutdown /r /t 10"},
+    "Darwin": {"lock": "pmset displaysleepnow", "sleep": "pmset sleepnow",
+               "shutdown": "osascript -e 'tell app \"System Events\" to shut down'",
+               "restart": "osascript -e 'tell app \"System Events\" to restart'"},
+    "Linux": {"lock": "loginctl lock-session", "sleep": "systemctl suspend",
+              "shutdown": "systemctl poweroff", "restart": "systemctl reboot"},
+}
+
+
+def run(action, value):
+    if action == "ping":
+        return "ready"
+    if action == "open_url":
+        if not value.startswith(("http://", "https://")):
+            raise ValueError("only web links can be opened")
+        webbrowser.open(value)
+        return "opened"
+    if action in KEYS:
+        if SYSTEM != "Windows":
+            raise ValueError("media and volume keys work on Windows only")
+        ctypes.windll.user32.keybd_event(KEYS[action], 0, 1, 0)
+        ctypes.windll.user32.keybd_event(KEYS[action], 0, 3, 0)
+        return action
+    command = POWER.get(SYSTEM, {}).get(action)
+    if not command:
+        raise ValueError("unknown action")
+    threading.Timer(1, lambda: subprocess.run(command, shell=True)).start()
+    return action
+
+
+class Handler(BaseHTTPRequestHandler):
+    def reply(self, status, text):
+        self.send_response(status)
+        self.end_headers()
+        self.wfile.write(text.encode())
+
+    def do_POST(self):
+        try:
+            length = int(self.headers.get("Content-Length", 0))
+            if self.path != "/run" or length > 4000:
+                return self.reply(404, "not found")
+            body = self.rfile.read(length).decode()
+            stamp = self.headers.get("X-Time", "")
+            sig = self.headers.get("X-Sig", "")
+            good = hmac.new(CODE.encode(), f"{stamp}\n{body}".encode(), hashlib.sha256).hexdigest()
+            now = time.time()
+            if not hmac.compare_digest(sig.encode(), good.encode()) or abs(now - int(stamp) / 1000) > 90 or sig in used:
+                time.sleep(1)
+                return self.reply(403, "wrong code or clock")
+            used[sig] = now
+            for old in [s for s, t in list(used.items()) if now - t > 200]:
+                used.pop(old, None)
+            data = json.loads(body)
+            self.reply(200, run(data.get("action", ""), data.get("value", "")))
+        except Exception as e:
+            self.reply(400, str(e))
+
+
+def discovery():
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    s.bind(("", 8766))
+    while True:
+        try:
+            data, address = s.recvfrom(64)
+            if data == b"JARVIS?":
+                s.sendto(f"JARVIS|{NAME}|{MAC}".encode(), address)
+        except OSError:
+            pass
+
+
+threading.Thread(target=discovery, daemon=True).start()
+print(f"Jarvis companion running on '{NAME}'")
+print(f"Pairing code: {CODE}")
+ThreadingHTTPServer(("", 8765), Handler).serve_forever()
