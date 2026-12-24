@@ -4,4 +4,9 @@ package com.jarvis.assistant
 object JarvisState {
     @Volatile
     var value = "idle"
+        set(v) {
+            field = v
+            // His own voice plays on the media stream, so unmute before he talks.
+            if (v == "speaking") Quiet.release()
+        }
 }
