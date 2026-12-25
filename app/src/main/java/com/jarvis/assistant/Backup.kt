@@ -27,6 +27,18 @@ object Backup {
             .toString(2)
     }
 
+    /** A readable text file of just the memory and routines (no keys or settings). */
+    fun readable(ctx: Context): String {
+        val sb = StringBuilder("JARVIS MEMORY AND ROUTINES\n\n== Memory ==\n")
+        val mem = Memory.all(ctx)
+        if (mem.isEmpty()) sb.append("(nothing yet)\n") else mem.forEach { sb.append("- ").append(it).append('\n') }
+        sb.append("\n== Routines ==\n")
+        val r = Routines.export(ctx)
+        if (r.length() == 0) sb.append("(none yet)\n")
+        else r.keys().asSequence().forEach { sb.append("- ").append(it).append(": ").append(r.optString(it)).append('\n') }
+        return sb.toString()
+    }
+
     fun import(ctx: Context, text: String): String {
         val o = JSONObject(text)
         val prefs = ctx.getSharedPreferences("jarvis", Context.MODE_PRIVATE)

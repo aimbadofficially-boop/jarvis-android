@@ -60,6 +60,17 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private val exportReadable = registerForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+        if (uri != null) {
+            try {
+                contentResolver.openOutputStream(uri)?.use { it.write(Backup.readable(this).toByteArray()) }
+                Toast.makeText(this, "Saved your memory and routines", Toast.LENGTH_SHORT).show()
+            } catch (e: Exception) {
+                Toast.makeText(this, "Couldn't save: ${e.message}", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
     private val importDoc = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             try {
@@ -328,6 +339,7 @@ class MainActivity : AppCompatActivity() {
             "Routines & devices",
             "Activity log",
             "Backup / restore",
+            "Download memory & routines",
             "Check for updates",
         )
         AlertDialog.Builder(this)
@@ -345,7 +357,8 @@ class MainActivity : AppCompatActivity() {
                     8 -> showRoutines()
                     9 -> showActivity()
                     10 -> showBackup()
-                    11 -> checkUpdate(true)
+                    11 -> exportReadable.launch("jarvis-memory-and-routines.txt")
+                    12 -> checkUpdate(true)
                 }
             }
             .show()
