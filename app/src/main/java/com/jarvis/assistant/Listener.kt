@@ -36,7 +36,7 @@ object Quiet {
     /** True when Jarvis should record and transcribe through Fish Audio (no recognizer, no beep). Off by default. */
     fun fishListening(c: Context): Boolean {
         val p = prefs(c)
-        return p.getBoolean("fish_listen", false) && !p.getString("fish", "").isNullOrBlank() && Net.online(c)
+        return p.getBoolean("fish_listen", false) && Stt.available(p) && Net.online(c)
     }
 
     @Synchronized
@@ -153,7 +153,7 @@ class Listener(context: Context) {
                         lastError = SpeechRecognizer.ERROR_SPEECH_TIMEOUT
                         emptyList()
                     } else {
-                        val text = withContext(Dispatchers.IO) { FishAudio.transcribe(key, VoicePrint.toWav(pcm)) }
+                        val text = withContext(Dispatchers.IO) { Stt.transcribe(ctx, VoicePrint.toWav(pcm)) }
                         listOf(text).filter { it.isNotBlank() }
                     }
                 }

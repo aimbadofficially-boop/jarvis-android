@@ -28,6 +28,8 @@ class Voice(private val ctx: Context) {
     var fishKey = ""
     var voiceId = ""
     var fishModel = ""
+    var geminiKey = ""
+    var geminiVoice = ""
     private var lastShownError = ""
 
     /** A language tag such as "es" for the phone's own voice; null means British English. */
@@ -50,12 +52,15 @@ class Voice(private val ctx: Context) {
 
     private suspend fun speakInner(text: String) {
         if (text.isBlank()) return
-        if (fishKey.isNotBlank() && Net.online(ctx)) {
+        if ((geminiKey.isNotBlank() || fishKey.isNotBlank()) && Net.online(ctx)) {
             val parts = splitSentences(text)
             var played = 0
             try {
                 coroutineScope {
-                    val clips = parts.mapIndexed { i, s -> async(Dispatchers.IO) { FishAudio.speak(ctx, fishKey, voiceId, fishModel, s, i, language) } }
+                    val clips = parts.mapIndexed { i, s -> async(Dispatchers.IO) {
+                        if (geminiKey.isNotBlank()) GeminiVoice.speak(ctx, geminiKey, "", geminiVoice, s, i)
+                        else FishAudio.speak(ctx, fishKey, voiceId, fishModel, s, i, language)
+                    } }
                     for (c in clips) {
                         play(c.await())
                         played++
@@ -68,7 +73,7 @@ class Voice(private val ctx: Context) {
                 val why = e.message.orEmpty().take(140)
                 if (why != lastShownError) {
                     lastShownError = why
-                    Transcript.add(ctx, "Jarvis: (The Fish Audio voice failed: $why I'll use the phone's voice.)")
+                    Transcript.add(ctx, "Jarvis: (The online voice failed: $why I'll use the phone's voice.)")
                 }
                 speakLocal(parts.drop(played).joinToString(" "))
                 return

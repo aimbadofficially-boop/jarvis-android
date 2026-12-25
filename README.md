@@ -87,3 +87,7 @@ Tap **Background mode** to keep Jarvis listening with the app closed or the scre
 - **Photo questions.** "What is this?" opens the camera and answers about the picture.
 - **Widget.** Talk button, torch and quiet buttons, and your next reminders.
 - Menu, Download memory & routines saves a readable text file (memory, routines and spending).
+
+## Gemini and Maps
+- Free AI: in Settings tap "Use Gemini (free)" and paste a key from aistudio.google.com. Tick "Use Gemini for the Jarvis voice" to also use Gemini for speaking and for understanding speech (falls back to the phone voice if it fails).
+- Location: Jarvis can say where you are (`where_am_i`), search Google Maps (`maps_search`), show directions (`maps_directions`), start navigation (`maps_navigate`) and share your location link (`share_location`, you choose the recipient). Allow Location when asked.

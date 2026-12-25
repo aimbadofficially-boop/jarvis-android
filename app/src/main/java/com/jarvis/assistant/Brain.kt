@@ -297,9 +297,9 @@ class OpenAiBrain(
 }
 
 object Provider {
-    /** Groq's free plan: fast, no card, and the allowance renews every day. */
-    const val DEFAULT_BASE = "https://api.groq.com/openai/v1"
-    const val DEFAULT_MODEL = "qwen/qwen3.8-27b"
+    /** Gemini's free tier through its OpenAI-compatible address. */
+    const val DEFAULT_BASE = GeminiVoice.CHAT_BASE
+    const val DEFAULT_MODEL = GeminiVoice.CHAT_MODEL
 
     /** Asks the provider which models this key can use. Call from a background thread. */
     fun listModels(base: String, apiKey: String): List<String> {

@@ -39,8 +39,8 @@ var (
 )
 
 const port = "8767"
-const defaultBase = "https://api.groq.com/openai/v1"
-const defaultModel = "qwen/qwen3.8-27b"
+const defaultBase = "https://generativelanguage.googleapis.com/v1beta/openai/"
+const defaultModel = "gemini-3.8-flash"
 const defaultVoice = "14129c3e320149449d6bada6862f7338"
 
 func dir() string {

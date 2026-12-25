@@ -251,13 +251,12 @@ class JarvisService : Service() {
     }
 
     private suspend fun transcribe(pcm: ShortArray): String? {
-        val key = prefs.getString("fish", "").orEmpty()
-        if (key.isBlank()) {
-            log("Jarvis: Voice lock needs your Fish Audio key in Settings.")
+        if (!Stt.available(prefs)) {
+            log("Jarvis: Voice lock needs a Fish Audio key or Gemini voice switched on in Settings.")
             return null
         }
         return try {
-            withContext(Dispatchers.IO) { FishAudio.transcribe(key, VoicePrint.toWav(pcm)) }.ifBlank { null }
+            withContext(Dispatchers.IO) { Stt.transcribe(this@JarvisService, VoicePrint.toWav(pcm)) }.ifBlank { null }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -379,7 +378,7 @@ class JarvisService : Service() {
                 return
             }
             if (VoiceLock.cancelRequested) break
-            val said = if (prefs.getString("fish", "").isNullOrBlank()) "" else (ev as? MicStream.Event.Speech)?.let { transcribe(it.pcm) }.orEmpty()
+            val said = if (!Stt.available(prefs)) "" else (ev as? MicStream.Event.Speech)?.let { transcribe(it.pcm) }.orEmpty()
             if (Regex("\\b(stop|cancel|never ?mind|quit)\\b", RegexOption.IGNORE_CASE).containsMatchIn(said)) {
                 VoiceLock.cancelRequested = true
                 break

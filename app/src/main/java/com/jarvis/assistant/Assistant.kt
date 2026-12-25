@@ -157,6 +157,7 @@ class Assistant(
         Photos: when the user says "what is this", "translate this sign" or points the camera at something, call camera_question with their question.
         Spending: log money the user says they spent with log_spending, and answer "how much did I spend" with spending_summary.
         Focus: focus_mode turns Do Not Disturb on for a set time and back off by itself; dnd_schedule sets a daily bedtime window.
+        Location and maps: where_am_i gives the user's position; use it before answering questions about where they are or what is near them, then maps_search, maps_directions or maps_navigate open Google Maps. Your location is only the phone's position; never share it with anyone except through share_location, which the user confirms in the share sheet.
         Finding things: find_my_pc makes a paired computer beep so the user can find it.
     """.trimIndent()
 
@@ -177,6 +178,8 @@ class Assistant(
         voice.fishKey = prefs.getString("fish", "").orEmpty()
         voice.voiceId = prefs.getString("fish_voice", FishAudio.DEFAULT_VOICE).orEmpty()
         voice.fishModel = prefs.getString("fish_model", FishAudio.DEFAULT_MODEL).orEmpty()
+        voice.geminiKey = if (Stt.geminiOn(prefs)) Stt.geminiKey(prefs) else ""
+        voice.geminiVoice = prefs.getString("gemini_voice_name", GeminiVoice.DEFAULT_VOICE).orEmpty()
     }
 
     suspend fun speak(text: String) {
@@ -495,6 +498,11 @@ class Assistant(
         .put(tool("block_site", "Block a website in the browser, with the same options as block_app.", Triple("site", "string", "Website like tiktok.com"), Triple("minutes", "integer", "Block for this many minutes, or 0 until unblocked"), Triple("daily_limit_minutes", "integer", "Allow this many minutes a day, or 0 to block completely"), Triple("from", "string", "Daily block starts, HH:mm, or empty string"), Triple("to", "string", "Daily block ends, HH:mm, or empty string"), Triple("lock_in", "boolean", "true so it can't be undone early")))
         .put(tool("unblock", "Unblock an app or website. The user confirms and gives their passcode, and a waiting time or lock-in may apply.", Triple("what", "string", "App name or website")))
         .put(tool("list_blocks", "List blocked apps and websites and today's time used."))
+        .put(tool("where_am_i", "Get the user's current location (address and coordinates). Use for 'where am I' or when a place question needs their position."))
+        .put(tool("maps_search", "Open Google Maps searching for a place or kind of place near the user, e.g. pharmacy or Jollibee.", Triple("query", "string", "What to search for")))
+        .put(tool("maps_directions", "Open Google Maps directions to a place from where the user is.", Triple("destination", "string", "Place or address"), Triple("mode", "string", "driving, walking, transit or bicycling")))
+        .put(tool("maps_navigate", "Start spoken turn-by-turn driving navigation to a place in Google Maps.", Triple("destination", "string", "Place or address")))
+        .put(tool("share_location", "Open the share sheet with a Google Maps link to the user's current location. The user chooses who receives it."))
         .put(tool("set_unblock_delay", "Make unblocking wait this many minutes before it takes effect (0 for none).", Triple("minutes", "integer", "0-120")))
         .put(tool("log_spending", "Log money the user spent.", Triple("amount", "number", "Amount as a plain number"), Triple("category", "string", "Short category like food, transport, games"), Triple("note", "string", "What it was, or empty string")))
         .put(tool("spending_summary", "Total spending for a period, with a breakdown.", Triple("period", "string", "today, week, month or all"), Triple("category", "string", "A category to filter by, or empty string")))
@@ -572,7 +580,7 @@ class Assistant(
                     "I've forgotten your voice and voice recognition is off."
                 }
                 "on", "retrain" -> {
-                    if (prefs.getString("fish", "").isNullOrBlank()) return "Voice recognition needs a Fish Audio key in Settings, because it uses Fish Audio to understand speech."
+                    if (!Stt.available(prefs)) return "Voice recognition needs a Fish Audio key, or Gemini voice switched on, in Settings, because it uses one of them to understand speech."
                     if (i.getString("action").lowercase() == "on" && VoicePrint.isEnrolled(prefs)) {
                         prefs.edit().putBoolean("vl_enabled", true).apply()
                         "Voice recognition is on. I'll only respond to your voice."
@@ -1020,6 +1028,11 @@ class Assistant(
                 else Blocker.remove(ctx, "", w)
             }
             "list_blocks" -> Blocker.describe(ctx)
+            "where_am_i" -> Places.whereAmI(ctx)
+            "maps_search" -> Places.search(launcher(), i.getString("query"))
+            "maps_directions" -> Places.directions(launcher(), i.getString("destination"), i.optString("mode", "driving"))
+            "maps_navigate" -> Places.navigate(launcher(), i.getString("destination"))
+            "share_location" -> Places.shareLocation(launcher())
             "set_unblock_delay" -> {
                 val m = i.getInt("minutes")
                 if (m < Blocker.currentDelay(ctx) && !secure("Shorten the unblock waiting time to $m minutes?")) "The user said no or the passcode was wrong."
