@@ -299,7 +299,7 @@ class OpenAiBrain(
 object Provider {
     /** Groq's free plan: fast, no card, and the allowance renews every day. */
     const val DEFAULT_BASE = "https://api.groq.com/openai/v1"
-    const val DEFAULT_MODEL = "openai/gpt-oss-120b"
+    const val DEFAULT_MODEL = "qwen/qwen3.8-27b"
 
     /** Asks the provider which models this key can use. Call from a background thread. */
     fun listModels(base: String, apiKey: String): List<String> {
