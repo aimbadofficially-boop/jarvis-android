@@ -40,7 +40,7 @@ var (
 
 const port = "8767"
 const defaultBase = "https://api.groq.com/openai/v1"
-const defaultModel = "openai/gpt-oss-120b"
+const defaultModel = "qwen/qwen3.8-27b"
 const defaultVoice = "14129c3e320149449d6bada6862f7338"
 
 func dir() string {

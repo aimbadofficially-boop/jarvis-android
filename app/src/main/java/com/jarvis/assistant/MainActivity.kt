@@ -104,6 +104,7 @@ class MainActivity : AppCompatActivity() {
             // FastRouter is gone: forget its key and model so the old key isn't sent to a new provider.
             prefs.edit().remove("fastrouter").remove("fr_model").putBoolean("provider_v2", true).apply()
         }
+        if (prefs.getString("fr_model", "") == "openai/gpt-oss-120b") prefs.edit().remove("fr_model").apply()
         assistant = Assistant(this, confirm = { msg -> confirmDialog(msg) }, askText = { p -> passcodeDialog(p) })
         listener = Listener(this)
         buildUi()
