@@ -508,6 +508,10 @@ class MainActivity : AppCompatActivity() {
         box.addView(findVoice)
         val gmailUser = field("Gmail address (optional)", "gmail_user", false)
         val gmailPass = field("Gmail app password (16 characters, not your normal password)", "gmail_pass", true)
+        val gmailExtra = field("More Gmail accounts, one per line: address then app password", "gmail_extra", false).apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            minLines = 2
+        }
         val announce = CheckBox(this).apply {
             text = "Read new notifications aloud in background mode"
             isChecked = prefs.getBoolean("announce_notifs", false)
@@ -544,6 +548,7 @@ class MainActivity : AppCompatActivity() {
                     .putString("fish_voice", voiceId.text.toString().trim().ifEmpty { FishAudio.DEFAULT_VOICE })
                     .putString("fish_model", fishModel.text.toString().trim().ifEmpty { FishAudio.DEFAULT_MODEL })
                     .putString("gmail_user", gmailUser.text.toString().trim())
+                    .putString("gmail_extra", gmailExtra.text.toString().trim())
                     .putString("gmail_pass", gmailPass.text.toString().replace(" ", ""))
                     .putBoolean("announce_notifs", announce.isChecked)
                     .putBoolean("bubble", bubble.isChecked)

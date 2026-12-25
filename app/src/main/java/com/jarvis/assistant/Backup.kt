@@ -6,7 +6,7 @@ import org.json.JSONObject
 
 /** Saves and restores Jarvis's settings, memory, routines and devices as one file. */
 object Backup {
-    private val SECRET = setOf("anthropic", "fastrouter", "fish", "gmail_pass", "ha_token", "github_token", "pass_hash", "pass_salt")
+    private val SECRET = setOf("anthropic", "fastrouter", "fish", "gmail_pass", "gmail_extra", "ha_token", "github_token", "pass_hash", "pass_salt")
 
     fun export(ctx: Context, withKeys: Boolean): String {
         val prefs = ctx.getSharedPreferences("jarvis", Context.MODE_PRIVATE)

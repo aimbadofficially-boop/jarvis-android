@@ -158,6 +158,7 @@ class Assistant(
         Spending: log money the user says they spent with log_spending, and answer "how much did I spend" with spending_summary.
         Focus: focus_mode turns Do Not Disturb on for a set time and back off by itself; dnd_schedule sets a daily bedtime window.
         Location and maps: where_am_i gives the user's position; use it before answering questions about where they are or what is near them, then maps_search, maps_directions or maps_navigate open Google Maps. Your location is only the phone's position; never share it with anyone except through share_location, which the user confirms in the share sheet.
+        Email: the user can have several Gmail accounts. email_list with account "all" checks every account; use the account field to read or send from a particular one, and say which account a message came from.
         Finding things: find_my_pc makes a paired computer beep so the user can find it.
     """.trimIndent()
 
@@ -491,9 +492,9 @@ class Assistant(
         .put(tool("create_folder", "Create a folder.", Triple("path", "string", "Folder path")))
         .put(tool("move_file", "Move or rename a file or folder. The user confirms first.", Triple("from", "string", "Current path"), Triple("to", "string", "New path")))
         .put(tool("delete_path", "Permanently delete a file, or a folder and everything in it. The user confirms first.", Triple("path", "string", "Path to delete")))
-        .put(tool("email_list", "List recent Gmail inbox messages. Use an empty query for the latest, or a word to match sender or subject.", Triple("query", "string", "Search word or empty string"), Triple("count", "integer", "How many, 1-15")))
-        .put(tool("email_read", "Read one Gmail message by its id from email_list.", Triple("id", "string", "The id number")))
-        .put(tool("email_send", "Send an email from the user's Gmail. The user confirms first.", Triple("to", "string", "Recipient email address"), Triple("subject", "string", "Subject"), Triple("body", "string", "Message body")))
+        .put(tool("email_list", "List recent Gmail inbox messages. Use an empty query for the latest, or a word to match sender or subject.", Triple("query", "string", "Search word or empty string"), Triple("count", "integer", "How many, 1-15"), Triple("account", "string", "Which email account: an address or part of it, 'all' for every account, or empty for the main one")))
+        .put(tool("email_read", "Read one Gmail message by its id from email_list.", Triple("id", "string", "The id number"), Triple("account", "string", "The account the message is in, as shown by email_list, or empty for the main one")))
+        .put(tool("email_send", "Send an email from the user's Gmail. The user confirms first.", Triple("to", "string", "Recipient email address"), Triple("subject", "string", "Subject"), Triple("body", "string", "Message body"), Triple("account", "string", "Which account to send from (address or part of it), or empty for the main one")))
         .put(tool("block_app", "Block an app so it can't be used: always, for some minutes, only between two times each day, or with a daily time limit. Use it when the user wants to stop being distracted by an app.", Triple("name", "string", "App name, e.g. TikTok"), Triple("minutes", "integer", "Block for this many minutes, or 0 until the user unblocks it"), Triple("daily_limit_minutes", "integer", "Allow this many minutes a day, or 0 to block completely"), Triple("from", "string", "Daily block starts, HH:mm, or empty string for all day"), Triple("to", "string", "Daily block ends, HH:mm, or empty string"), Triple("lock_in", "boolean", "true so it can't be undone before the minutes run out (needs minutes above 0)")))
         .put(tool("block_site", "Block a website in the browser, with the same options as block_app.", Triple("site", "string", "Website like tiktok.com"), Triple("minutes", "integer", "Block for this many minutes, or 0 until unblocked"), Triple("daily_limit_minutes", "integer", "Allow this many minutes a day, or 0 to block completely"), Triple("from", "string", "Daily block starts, HH:mm, or empty string"), Triple("to", "string", "Daily block ends, HH:mm, or empty string"), Triple("lock_in", "boolean", "true so it can't be undone early")))
         .put(tool("unblock", "Unblock an app or website. The user confirms and gives their passcode, and a waiting time or lock-in may apply.", Triple("what", "string", "App name or website")))
@@ -994,17 +995,24 @@ class Assistant(
                 }
             }
             "email_list", "email_read", "email_send" -> {
-                val user = prefs.getString("gmail_user", "").orEmpty()
-                val pass = prefs.getString("gmail_pass", "").orEmpty()
-                if (user.isBlank() || pass.isBlank()) return "Gmail isn't set up. Ask the user to add their Gmail address and app password in Settings."
+                val accounts = EmailClient.accounts(prefs)
+                if (accounts.isEmpty()) return "Gmail isn't set up. Ask the user to add their Gmail address and app password in Settings."
+                val want = i.optString("account", "").trim()
+                val picked = if (want.isBlank()) listOf(accounts[0]) else if (want.equals("all", true)) accounts else accounts.filter { it.first.contains(want, true) }
+                if (picked.isEmpty()) return "No email account matches \"$want\". The accounts are: ${accounts.joinToString { it.first }}."
+                val (user, pass) = picked[0]
                 when (name) {
-                    "email_list" -> withContext(Dispatchers.IO) { EmailClient.list(user, pass, i.optString("query", ""), i.optInt("count", 5)) }
+                    "email_list" -> withContext(Dispatchers.IO) {
+                        picked.joinToString("\n\n") { (u, p) ->
+                            (if (accounts.size > 1) "Account $u:\n" else "") + try { EmailClient.list(u, p, i.optString("query", ""), i.optInt("count", 5)) } catch (e: Exception) { "Couldn't read: ${e.message}" }
+                        }
+                    }
                     "email_read" -> withContext(Dispatchers.IO) { EmailClient.read(user, pass, i.getString("id")) }
                     else -> {
                         val to = i.getString("to")
                         val subject = i.getString("subject")
                         val body = i.getString("body")
-                        if (!secure("Send an email to $to, subject $subject, saying: $body.")) "The user said no."
+                        if (!secure("Send an email${if (accounts.size > 1) " from $user" else ""} to $to, subject $subject, saying: $body.")) "The user said no."
                         else withContext(Dispatchers.IO) { EmailClient.send(user, pass, to, subject, body) }
                     }
                 }
