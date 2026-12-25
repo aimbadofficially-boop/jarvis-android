@@ -103,6 +103,10 @@ class Listener(context: Context) {
     private var rec: SpeechRecognizer? = null
     private var useEnglish = true
 
+    /** While true, listening doesn't change the orb state (used to catch "stop" while Jarvis is talking). */
+    @Volatile
+    var keepState = false
+
     /** The error from the last listen, or 0 if it worked. */
     var lastError = 0
         private set
@@ -134,7 +138,7 @@ class Listener(context: Context) {
     private suspend fun listenQuietly(key: String): List<String> {
         stop()
         lastError = 0
-        JarvisState.value = "listening"
+        if (!keepState) JarvisState.value = "listening"
         try {
             return coroutineScope {
                 val job = async {
@@ -175,7 +179,7 @@ class Listener(context: Context) {
 
     private suspend fun listenWithRecognizer(onLevel: ((Float, Boolean) -> Unit)?): List<String> = suspendCancellableCoroutine { c ->
         stop()
-        JarvisState.value = "listening"
+        if (!keepState) JarvisState.value = "listening"
         val r = SpeechRecognizer.createSpeechRecognizer(ctx)
         rec = r
         var partial = emptyList<String>()

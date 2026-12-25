@@ -75,3 +75,15 @@ Tap **Background mode** to keep Jarvis listening with the app closed or the scre
 
 ## Jarvis PC app
 `pc/` is the Windows app (Go). GitHub builds `Jarvis.exe` with the APK and attaches it to each release. It shows a pairing code; tell the phone "pair my computer" and the code. There is no Wi-Fi search or Bluetooth. Commands go directly to the PC when it is reachable (same Wi-Fi or USB tethering) and otherwise through the free ntfy.sh relay, encrypted and signed with the code, so it works with no Wi-Fi.
+
+## More things Jarvis can do
+
+- **Block apps and websites.** Say "block TikTok", "block tiktok.com", "block Instagram for 2 hours", "allow YouTube 30 minutes a day" or "block games from 9 pm to 6 am". Needs Screen control. Unblocking needs your confirmation and passcode, can be made to wait (`set_unblock_delay`), and a "lock in" can't be undone until its time is up. You can still switch Screen control off in Android settings, so ask a friend to hold the passcode if willpower is the problem.
+- **Instant commands.** Timers, flashlight, volume, music buttons, the time and battery, "open <app>", "I spent 200 on food" and saved routines run on the phone with no AI call, so they are instant and work offline.
+- **Stop him while he talks.** Say "stop" or "quiet" while Jarvis is speaking (listening mode).
+- **Smart replies.** "Any messages?" then pick a reply; he sends it from the notification after you confirm.
+- **Spending tracker**, **evening summary** (`evening_summary`), **battery saver**, **focus mode** and a **daily Do Not Disturb schedule**.
+- **Find my phone / PC.** The PC app has a "Find my phone" button; say "find my computer" on the phone. Needs the PC paired.
+- **Photo questions.** "What is this?" opens the camera and answers about the picture.
+- **Widget.** Talk button, torch and quiet buttons, and your next reminders.
+- Menu, Download memory & routines saves a readable text file (memory, routines and spending).

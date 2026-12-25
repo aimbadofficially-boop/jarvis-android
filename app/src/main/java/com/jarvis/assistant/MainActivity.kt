@@ -105,6 +105,7 @@ class MainActivity : AppCompatActivity() {
         buildUi()
         if (Transcript.all(this).isEmpty()) append("Jarvis: Good to see you, boss. Open Menu, then Settings and add your keys, then tap Talk. Turn on Listening and I'll wake to \"Jarvis\" or a double clap even when the app is closed.")
         if (savedInstanceState == null) handleShare(intent)
+        handleCamera(intent)
         checkUpdate(false)
     }
 
@@ -112,6 +113,15 @@ class MainActivity : AppCompatActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleShare(intent)
+        handleCamera(intent)
+    }
+
+    /** Jarvis asked to look at something with the camera ("what is this?"). */
+    private fun handleCamera(i: Intent?) {
+        val q = i?.getStringExtra("camera_q") ?: return
+        i.removeExtra("camera_q")
+        input.setText(q)
+        takePicture()
     }
 
     /** Handles text, links and pictures shared to Jarvis from other apps. */

@@ -1,6 +1,10 @@
 package com.jarvis.assistant
 
 import android.app.Notification
+import android.app.RemoteInput
+import android.content.Context
+import android.content.Intent
+import android.os.Bundle
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -10,7 +14,32 @@ class JarvisNotificationService : NotificationListenerService() {
 
     data class Item(val time: Long, val app: String, val title: String, val text: String)
 
+    /** A conversation in a notification that can be answered from here (WhatsApp, Messenger, SMS and similar). */
+    class Reply(val time: Long, val pkg: String, val app: String, val who: String, val text: String, val action: Notification.Action, val inputs: Array<RemoteInput>)
+
     companion object {
+        private val replies = ArrayDeque<Reply>()
+
+        fun replyList(): List<Reply> = synchronized(replies) { replies.toList().reversed() }
+
+        /** Sends a typed reply into the newest conversation matching [who]. Returns a result for the assistant. */
+        fun sendReply(ctx: Context, who: String, message: String): String {
+            val q = who.trim().lowercase()
+            val r = replyList().firstOrNull { q.isEmpty() || it.who.lowercase().contains(q) || it.app.lowercase().contains(q) }
+                ?: return "I don't see a message from \"$who\" that I can reply to. Replies only work to recent notifications, and need Notification access."
+            return try {
+                val intent = Intent()
+                val b = Bundle()
+                for (ri in r.inputs) b.putCharSequence(ri.resultKey, message)
+                RemoteInput.addResultsToIntent(r.inputs, intent, b)
+                r.action.actionIntent.send(ctx, 0, intent)
+                synchronized(replies) { replies.remove(r) }
+                "Replied to ${r.who} in ${r.app}."
+            } catch (e: Exception) {
+                "I couldn't send that reply: ${e.message}"
+            }
+        }
+
         private val recent = ArrayDeque<Item>()
         private val seen = HashMap<String, Long>()
         val pending = ConcurrentLinkedQueue<String>()
@@ -49,6 +78,15 @@ class JarvisNotificationService : NotificationListenerService() {
             packageManager.getApplicationLabel(packageManager.getApplicationInfo(sbn.packageName, 0)).toString()
         } catch (e: Exception) {
             sbn.packageName
+        }
+        val act = n.actions?.firstOrNull { a -> a.remoteInputs?.any { it.allowFreeFormInput } == true }
+        if (act != null && title.isNotBlank()) {
+            val inputs = act.remoteInputs.filter { it.allowFreeFormInput }.toTypedArray()
+            synchronized(replies) {
+                replies.removeAll { it.pkg == sbn.packageName && it.who == title }
+                replies.addLast(Reply(sbn.postTime, sbn.packageName, app, title, text, act, inputs))
+                while (replies.size > 20) replies.removeFirst()
+            }
         }
         // The same notification posted again (an update, or the same words) is only reported once every half hour.
         val fingerprint = "${sbn.packageName}|$title|${text.take(120)}"

@@ -248,6 +248,39 @@ object Computers {
         }
     }
 
+    /** True if a paired computer asked this phone to ring ("find my phone"). Call from a background thread. */
+    fun pollRing(ctx: Context): Boolean {
+        val o = load(ctx)
+        val p = ctx.getSharedPreferences("jarvis", Context.MODE_PRIVATE)
+        var ring = false
+        for (k in o.keys().asSequence().toList()) {
+            val code = o.getJSONObject(k).optString("code")
+            if (code.isEmpty()) continue
+            val sk = "ring_since_" + code.take(8)
+            val since = p.getString(sk, null) ?: (System.currentTimeMillis() / 1000 - 120).toString()
+            val text = try { http("GET", RELAY + topic(code) + "/json?poll=1&since=$since", timeout = 10000) } catch (e: Exception) { continue }
+            var last = since
+            for (l in text.lines().filter { it.isNotBlank() }) {
+                val m = try { JSONObject(l) } catch (e: Exception) { continue }
+                if (m.optString("event") != "message") continue
+                last = m.optString("id", last)
+                val plain = unseal(code, m.optString("message")) ?: continue
+                val r = try { JSONObject(String(plain)) } catch (e: Exception) { continue }
+                if (r.optString("t") != "ring") continue
+                val id = r.optString("id")
+                val seen = p.getStringSet("ring_seen", emptySet()).orEmpty()
+                if (Math.abs(System.currentTimeMillis() - r.optLong("time")) < 120_000 && id.isNotEmpty() && id !in seen) {
+                    p.edit().putStringSet("ring_seen", (seen + id).toList().takeLast(20).toSet()).apply()
+                    ring = true
+                }
+            }
+            p.edit().putString(sk, last).apply()
+        }
+        return ring
+    }
+
+    fun hasAny(ctx: Context): Boolean = load(ctx).length() > 0
+
     fun list(ctx: Context): String = load(ctx).keys().asSequence().joinToString(", ").ifEmpty { "none" }
 
     fun forget(ctx: Context, name: String): String {

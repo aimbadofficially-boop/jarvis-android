@@ -29,13 +29,14 @@ object Backup {
 
     /** A readable text file of just the memory and routines (no keys or settings). */
     fun readable(ctx: Context): String {
-        val sb = StringBuilder("JARVIS MEMORY AND ROUTINES\n\n== Memory ==\n")
+        val sb = StringBuilder("JARVIS MEMORY, ROUTINES AND SPENDING\n\n== Memory ==\n")
         val mem = Memory.all(ctx)
         if (mem.isEmpty()) sb.append("(nothing yet)\n") else mem.forEach { sb.append("- ").append(it).append('\n') }
         sb.append("\n== Routines ==\n")
         val r = Routines.export(ctx)
         if (r.length() == 0) sb.append("(none yet)\n")
         else r.keys().asSequence().forEach { sb.append("- ").append(it).append(": ").append(r.optString(it)).append('\n') }
+        sb.append("\n== Spending ==\n").append(Spending.readable(ctx))
         return sb.toString()
     }
 

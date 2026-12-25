@@ -24,6 +24,18 @@ func shellOpen(target string) {
 	shell32.NewProc("ShellExecuteW").Call(0, wide("open"), wide(target), 0, 0, 1)
 }
 
+// findMe makes this computer beep loudly for a few seconds, so the phone can help you find it.
+func findMe() {
+	beep := syscall.NewLazyDLL("kernel32.dll").NewProc("Beep")
+	go user32.NewProc("MessageBoxW").Call(0, wide("Jarvis: here I am!"), wide("Jarvis"), 0x40|0x40000)
+	for i := 0; i < 8; i++ {
+		beep.Call(1200, 350)
+		time.Sleep(150 * time.Millisecond)
+		beep.Call(900, 350)
+		time.Sleep(250 * time.Millisecond)
+	}
+}
+
 func confirm(msg string) bool {
 	// Yes/No, question icon, default No, always on top
 	r, _, _ := user32.NewProc("MessageBoxW").Call(0, wide(msg), wide("Jarvis"), 0x4|0x20|0x100|0x40000)

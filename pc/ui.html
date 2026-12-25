@@ -19,7 +19,7 @@ button{background:#1579a8;color:#fff;border:0;border-radius:8px;padding:9px 13px
 <label>Fish voice id (same as the app)</label><input id="voice">
 <button id="save">Save</button>
 <p>Phone pairing code: <b id="code"></b><br>On the phone, say or type: pair my computer, then the code. It works over the internet, so no Wi-Fi is needed.</p>
-<button id="quit">Quit Jarvis</button>
+<button id="findphone">Find my phone</button> <small>(the phone rings if Jarvis is listening there)</small><br><button id="quit">Quit Jarvis</button>
 </div>
 <div class="row"><input id="text" placeholder="Type to Jarvis…"><button id="send">Send</button><button id="mic">Mic</button><button id="gear">Settings</button></div>
 <script>
@@ -73,6 +73,7 @@ async function settings(b){const s=await(await post('/settings',b)).json();keys.
 function show(on){$('set').style.display=on?'flex':'none';$('log').style.display=on?'none':''}
 $('gear').onclick=()=>show($('set').style.display!='flex');
 $('save').onclick=async()=>{const b={save:true,usefr:$('usefr').checked};keys.forEach(k=>b[k]=$(k).value);await settings(b);show(false)};
+$('findphone').onclick=()=>{post('/findphone').catch(()=>{});add('Asking your phone to ring…')};
 $('quit').onclick=()=>{post('/quit').catch(()=>{});add('Goodbye, boss.');show(false)};
 setInterval(async()=>{try{const r=await(await post('/notes')).json();(r.notes||[]).forEach(n=>{if(n[0]=='>')add('You (phone): '+n.slice(1));else{add(n);say(n)}})}catch(e){}},5000);
 settings().then(s=>{if(!s.anthropic&&!s.fastrouter)show(true)});

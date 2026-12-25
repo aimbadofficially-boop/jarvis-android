@@ -122,6 +122,9 @@ func execute(action, value string) (string, error) {
 		name, _ := os.Hostname()
 		b, _ := json.Marshal(M{"ready": true, "name": clip(name, 40), "mac": macAddr(), "ips": localIPs()})
 		return string(b), nil
+	case action == "find":
+		go findMe()
+		return "ringing", nil
 	case action == "open_url" && web(value):
 		shellOpen(value)
 		return "opened", nil
@@ -190,6 +193,14 @@ type ntfyMsg struct {
 	ID      string `json:"id"`
 	Event   string `json:"event"`
 	Message string `json:"message"`
+}
+
+// findPhone asks the paired phone to ring loudly. The message is encrypted and signed like every other one.
+func findPhone() {
+	b, _ := json.Marshal(M{"t": "ring", "id": random(8), "time": time.Now().UnixMilli()})
+	if s, err := seal(b); err == nil {
+		publish(s)
+	}
 }
 
 func publish(msg string) {

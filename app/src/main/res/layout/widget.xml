@@ -1,17 +1,73 @@
 <?xml version="1.0" encoding="utf-8"?>
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:padding="4dp">
+    android:orientation="horizontal"
+    android:padding="6dp">
 
     <TextView
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
+        android:id="@+id/w_talk"
+        android:layout_width="64dp"
+        android:layout_height="64dp"
+        android:layout_gravity="center_vertical"
         android:background="@drawable/orb_bg"
         android:gravity="center"
         android:text="J"
         android:textColor="#FF04080F"
         android:textSize="26sp"
         android:textStyle="bold" />
-</FrameLayout>
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_marginStart="8dp"
+        android:layout_weight="1"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/w_text"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:background="@drawable/chip_bg"
+            android:ellipsize="end"
+            android:maxLines="3"
+            android:padding="6dp"
+            android:text="No reminders"
+            android:textColor="#FFE6F8FF"
+            android:textSize="11sp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/w_torch"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:background="@drawable/chip_bg"
+                android:gravity="center"
+                android:padding="6dp"
+                android:text="Torch"
+                android:textColor="#FF9BE9FF"
+                android:textSize="12sp" />
+
+            <TextView
+                android:id="@+id/w_dnd"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="4dp"
+                android:layout_weight="1"
+                android:background="@drawable/chip_bg"
+                android:gravity="center"
+                android:padding="6dp"
+                android:text="Quiet"
+                android:textColor="#FF9BE9FF"
+                android:textSize="12sp" />
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

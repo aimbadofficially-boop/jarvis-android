@@ -25,6 +25,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -75,6 +77,12 @@ class JarvisService : Service() {
     private var lastRejectNote = 0L
     private var lastMediaAt = 0L
     private var wakeLock: PowerManager.WakeLock? = null
+    private var ringJob: Job? = null
+    private var saverTold = false
+    private val stopWords = Regex(
+        "^(hey |ok |okay )?(jarvis[, ]*)?(please )?(stop|stop talking|be quiet|quiet|shut up|enough|that's enough|cancel|hold on|wait|never mind)( now| please)?[.!]?$",
+        RegexOption.IGNORE_CASE
+    )
 
     private val phoneReceiver = object : BroadcastReceiver() {
         private var last = ""
@@ -143,6 +151,21 @@ class JarvisService : Service() {
             val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
             wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "jarvis:listening").apply {
                 acquire(12 * 60 * 60 * 1000L)
+            }
+        }
+        if (ringJob == null) {
+            // A paired computer can ask this phone to ring ("find my phone"). Checked every half minute while Jarvis is running.
+            ringJob = scope.launch(Dispatchers.IO) {
+                while (isActive) {
+                    delay(30_000)
+                    try {
+                        if (Computers.hasAny(this@JarvisService) && Net.online(this@JarvisService) && Computers.pollRing(this@JarvisService)) {
+                            withContext(Dispatchers.Main) { Finder.ring(this@JarvisService) }
+                        }
+                    } catch (e: Exception) {
+                        // try again next time
+                    }
+                }
             }
         }
         val prompt = intent?.getStringExtra("prompt")
@@ -257,7 +280,7 @@ class JarvisService : Service() {
         try {
             val reply = assistant.ask(command)
             log("Jarvis: $reply")
-            assistant.speak(reply)
+            speakInterruptible(reply)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -266,6 +289,45 @@ class JarvisService : Service() {
             assistant.speak(msg)
         }
         if (VoiceLock.enrollRequested) enroll()
+    }
+
+    /** Speaks the reply, and stops right away if the user says "stop" while he is talking. */
+    private suspend fun speakInterruptible(text: String) {
+        if (!prefs.getBoolean("interrupt", true) || !listener.available() || VoiceLock.active(prefs) || text.length < 40) {
+            assistant.speak(text)
+            return
+        }
+        coroutineScope {
+            val talk = launch { assistant.speak(text) }
+            val watch = launch {
+                delay(700)
+                listener.keepState = true
+                try {
+                    while (talk.isActive) {
+                        val heard = try {
+                            listener.listen()
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            emptyList<String>()
+                        }
+                        if (talk.isActive) JarvisState.setSilently("speaking")
+                        if (heard.any { stopWords.matches(it.trim()) }) {
+                            talk.cancel()
+                            assistant.voice.stop()
+                            break
+                        }
+                        delay(150)
+                    }
+                } finally {
+                    listener.keepState = false
+                }
+            }
+            talk.join()
+            watch.cancelAndJoin()
+        }
+        listener.stop()
+        if (JarvisState.value == "listening" || JarvisState.value == "speaking") JarvisState.setSilently("idle")
     }
 
     /** A clap or the wake word was heard: say yes, listen for the request, and run it. */
@@ -379,8 +441,16 @@ class JarvisService : Service() {
                 interpreterStep(lang)
                 continue
             }
-            val wake = Triggers.wake(prefs)
-            val clap = Triggers.clap(prefs)
+            // Low battery: stop constant name-listening and wait for a clap or a tap instead.
+            val saver = Power.saving(this)
+            if (saver && !saverTold) {
+                saverTold = true
+                sayLine("The battery is low, boss. To save power I'll only wake to a double clap or a tap until it's charging.")
+            } else if (!saver) {
+                saverTold = false
+            }
+            val wake = Triggers.wake(prefs) && !saver
+            val clap = Triggers.clap(prefs) || saver
             when {
                 VoiceLock.active(prefs) -> lockStep(wake, clap)
                 wake && mediaBusy() -> mediaStep(clap)
@@ -607,6 +677,7 @@ class JarvisService : Service() {
         running = false
         try { unregisterReceiver(batteryReceiver) } catch (e: Exception) {}
         try { unregisterReceiver(phoneReceiver) } catch (e: Exception) {}
+        ringJob?.cancel()
         scope.cancel()
         listener.stop()
         assistant.voice.stop()

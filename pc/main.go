@@ -508,6 +508,9 @@ func main() {
 			}
 			json.NewEncoder(w).Encode(M{"anthropic": cfg.Anthropic, "fastrouter": cfg.FastRouter, "model": cfg.FrModel,
 				"fish": cfg.Fish, "voice": orDefault(cfg.Voice), "usefr": cfg.UseFr, "code": code})
+		case "/findphone":
+			findPhone()
+			json.NewEncoder(w).Encode(M{"ok": true})
 		case "/quit":
 			os.Exit(0)
 		}

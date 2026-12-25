@@ -31,6 +31,7 @@ object Reminders {
         val arr = JSONArray()
         list.forEach { arr.put(it) }
         prefs(ctx).edit().putString(KEY, arr.toString()).apply()
+        try { JarvisWidget.refresh(ctx) } catch (e: Exception) {}
     }
 
     private fun pending(ctx: Context, id: Int): PendingIntent = PendingIntent.getBroadcast(
@@ -71,6 +72,12 @@ object Reminders {
     fun parse(s: String): Long? = try {
         SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).parse(s.trim().replace("T", " "))?.time
     } catch (e: Exception) { null }
+
+    /** The next few reminders as short lines, for the home-screen widget. */
+    fun upcoming(ctx: Context, n: Int): List<String> {
+        val f = SimpleDateFormat("EEE h:mm a", Locale.getDefault())
+        return load(ctx).sortedBy { it.getLong("at") }.take(n).map { "${f.format(it.getLong("at"))}  ${it.getString("text")}" }
+    }
 
     fun list(ctx: Context): String {
         val l = load(ctx).sortedBy { it.getLong("at") }

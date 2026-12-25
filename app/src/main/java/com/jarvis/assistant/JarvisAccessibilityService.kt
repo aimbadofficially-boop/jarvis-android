@@ -27,6 +27,79 @@ class JarvisAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
         instance = this
         applyBubble()
+        ticker.removeCallbacks(tick)
+        ticker.postDelayed(tick, 5000)
+    }
+
+    // ---- app and website blocking ----
+    private val ticker = android.os.Handler(android.os.Looper.getMainLooper())
+    private var curPkg = ""
+    private var lastBlockAt = 0L
+    private var lastSiteAt = 0L
+    private var lastSiteCheck = 0L
+    private var curSite = ""
+
+    private val tick = object : Runnable {
+        override fun run() {
+            try {
+                val pm = getSystemService(android.os.PowerManager::class.java)
+                if (curPkg.isNotEmpty() && pm.isInteractive) {
+                    if (Blocker.isTracked(this@JarvisAccessibilityService, curPkg)) {
+                        Blocker.tick(this@JarvisAccessibilityService, curPkg, 5)
+                        enforce(curPkg)
+                    }
+                    if (curPkg in Blocker.BROWSERS && curSite.isNotEmpty()) {
+                        Blocker.tickSite(this@JarvisAccessibilityService, curSite, 5)
+                        checkBrowser(curPkg, force = true)
+                    }
+                }
+            } catch (e: Exception) {
+                // never let the blocker crash the service
+            }
+            ticker.postDelayed(this, 5000)
+        }
+    }
+
+    private fun ignored(pkg: String) =
+        pkg == "com.android.systemui" || pkg == packageName || pkg.contains("inputmethod") || pkg.contains("keyboard")
+
+    private fun blockToast(msg: String) {
+        android.widget.Toast.makeText(applicationContext, msg, android.widget.Toast.LENGTH_LONG).show()
+    }
+
+    private fun enforce(pkg: String) {
+        val msg = Blocker.blockReason(this, pkg) ?: return
+        val now = System.currentTimeMillis()
+        performGlobalAction(GLOBAL_ACTION_HOME)
+        if (now - lastBlockAt > 2500) blockToast(msg)
+        lastBlockAt = now
+    }
+
+    private fun findUrl(root: AccessibilityNodeInfo, pkg: String): String {
+        val ids = listOf("url_bar", "url_bar_title", "mozac_browser_toolbar_url_view", "location_bar_edit_text", "url", "search_box_text", "urlbar")
+        for (id in ids) {
+            val nodes = try { root.findAccessibilityNodeInfosByViewId("$pkg:id/$id") } catch (e: Exception) { emptyList<AccessibilityNodeInfo>() }
+            for (n in nodes) {
+                val t = n.text?.toString().orEmpty()
+                if (t.isNotBlank()) return t
+            }
+        }
+        return ""
+    }
+
+    private fun checkBrowser(pkg: String, force: Boolean = false) {
+        val now = System.currentTimeMillis()
+        if (!force && now - lastSiteCheck < 700) return
+        lastSiteCheck = now
+        val root = rootInActiveWindow ?: return
+        val addr = findUrl(root, pkg)
+        curSite = addr
+        if (addr.isEmpty()) return
+        val msg = Blocker.siteReason(this, addr) ?: return
+        // Go back once; if the site is still there a moment later, leave the browser.
+        if (now - lastSiteAt < 4000) performGlobalAction(GLOBAL_ACTION_HOME) else performGlobalAction(GLOBAL_ACTION_BACK)
+        if (now - lastSiteAt > 2500) blockToast(msg)
+        lastSiteAt = now
     }
 
     /** Shows or hides the floating Jarvis button, following the setting. */
@@ -41,12 +114,26 @@ class JarvisAccessibilityService : AccessibilityService() {
     }
 
     override fun onUnbind(intent: Intent?): Boolean {
+        ticker.removeCallbacks(tick)
         bubble?.hide()
         instance = null
         return super.onUnbind(intent)
     }
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        val e = event ?: return
+        val pkg = e.packageName?.toString() ?: return
+        try {
+            if (e.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && !ignored(pkg)) {
+                if (pkg != curPkg) curSite = ""
+                curPkg = pkg
+                enforce(pkg)
+            }
+            if (pkg in Blocker.BROWSERS && !ignored(pkg) && Blocker.hasSites(this)) checkBrowser(pkg)
+        } catch (ex: Exception) {
+            // ignore
+        }
+    }
     override fun onInterrupt() {}
 
     /** Takes a screenshot and returns it as a small base64 JPEG, or null if the phone refuses (Android 11+ only). */
