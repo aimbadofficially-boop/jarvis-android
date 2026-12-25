@@ -107,6 +107,7 @@ class JarvisService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        Quiet.release(this)
         listener = Listener(this)
         assistant = Assistant(
             this,
@@ -199,7 +200,7 @@ class JarvisService : Service() {
     }
 
     /** True when Jarvis can record and transcribe by himself, with no recognizer beep. */
-    private fun beepless() = !prefs.getString("fish", "").isNullOrBlank() && Net.online(this)
+    private fun beepless() = Quiet.fishListening(this)
 
     private suspend fun micHear(timeoutMs: Long): String? {
         val end = System.currentTimeMillis() + timeoutMs

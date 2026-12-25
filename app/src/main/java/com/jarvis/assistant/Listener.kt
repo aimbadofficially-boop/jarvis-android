@@ -20,42 +20,72 @@ import kotlinx.coroutines.withContext
 import kotlin.coroutines.resume
 
 /**
- * Hides the speech recognizer's start and stop beeps by muting the media stream while it listens.
- * It only unmutes what it muted itself, so a phone you muted stays muted.
+ * Hides the speech recognizer's start and stop beeps by muting the streams they play on while it listens
+ * (notification, system, and media unless something is playing). It only unmutes what it muted itself, and it
+ * remembers that on disk so a crash can never leave the phone silent.
  */
 object Quiet {
+    private const val SAVED = "quiet_muted"
     private val main = Handler(Looper.getMainLooper())
-    private var audio: AudioManager? = null
+    private var app: Context? = null
     private var muted = false
     private val unmute = Runnable { release() }
+
+    private fun prefs(c: Context) = c.getSharedPreferences("jarvis", Context.MODE_PRIVATE)
+
+    /** True when Jarvis should record and transcribe through Fish Audio (no recognizer, no beep). Off by default. */
+    fun fishListening(c: Context): Boolean {
+        val p = prefs(c)
+        return p.getBoolean("fish_listen", false) && !p.getString("fish", "").isNullOrBlank() && Net.online(c)
+    }
 
     @Synchronized
     fun mute(ctx: Context) {
         main.removeCallbacks(unmute)
         if (muted) return
-        val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val c = ctx.applicationContext
+        app = c
+        if (!prefs(c).getBoolean("quiet_beep", true)) return
         try {
-            if (am.isStreamMute(AudioManager.STREAM_MUSIC)) return
-            am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_MUTE, 0)
-            audio = am
+            val am = c.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            val todo = mutableListOf<Int>()
+            for (st in listOf(AudioManager.STREAM_NOTIFICATION, AudioManager.STREAM_SYSTEM)) {
+                if (!am.isStreamMute(st)) todo.add(st)
+            }
+            // Leave the user's own music or video alone.
+            if (!am.isMusicActive && !am.isStreamMute(AudioManager.STREAM_MUSIC)) todo.add(AudioManager.STREAM_MUSIC)
+            if (todo.isEmpty()) return
+            prefs(c).edit().putString(SAVED, todo.joinToString(",")).apply()
+            for (st in todo) {
+                try { am.adjustStreamVolume(st, AudioManager.ADJUST_MUTE, 0) } catch (e: Exception) {}
+            }
             muted = true
         } catch (e: Exception) {
             // this phone won't allow it; the beep stays
         }
     }
 
-    /** Unmutes after the stop beep has had time to pass. */
+    /** Unmutes after the stop beep has had time to pass. A new listen cancels this and stays muted. */
     fun releaseSoon() {
         main.removeCallbacks(unmute)
-        main.postDelayed(unmute, 600)
+        main.postDelayed(unmute, 700)
     }
 
+    /** Puts the sound back now. Also called at startup, in case the app died while muted. */
     @Synchronized
-    fun release() {
+    fun release(ctx: Context? = null) {
         main.removeCallbacks(unmute)
-        if (!muted) return
+        val c = ctx?.applicationContext ?: app ?: return
+        app = c
         try {
-            audio?.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_UNMUTE, 0)
+            val saved = prefs(c).getString(SAVED, "").orEmpty()
+            if (saved.isNotEmpty()) {
+                val am = c.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+                for (st in saved.split(",").mapNotNull { it.toIntOrNull() }) {
+                    try { am.adjustStreamVolume(st, AudioManager.ADJUST_UNMUTE, 0) } catch (e: Exception) {}
+                }
+                prefs(c).edit().remove(SAVED).apply()
+            }
         } catch (e: Exception) {
             // nothing more we can do
         }
@@ -95,7 +125,7 @@ class Listener(context: Context) {
     /** Returns every guess, best first. Empty if nothing was understood. */
     suspend fun listen(onLevel: ((Float, Boolean) -> Unit)? = null): List<String> {
         val key = ctx.getSharedPreferences("jarvis", Context.MODE_PRIVATE).getString("fish", "").orEmpty()
-        return if (key.isNotBlank() && Net.online(ctx)) listenQuietly(key) else listenWithRecognizer(onLevel)
+        return if (Quiet.fishListening(ctx)) listenQuietly(key) else listenWithRecognizer(onLevel)
     }
 
     private var micJob: Deferred<List<String>>? = null

@@ -88,6 +88,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Quiet.release(this)
         assistant = Assistant(this, confirm = { msg -> confirmDialog(msg) }, askText = { p -> passcodeDialog(p) })
         listener = Listener(this)
         buildUi()
