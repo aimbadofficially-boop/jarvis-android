@@ -83,11 +83,11 @@ func fresh(id string, ms int64) bool {
 	defer usedMu.Unlock()
 	_, seen := used[id]
 	for k, t := range used {
-		if time.Since(t) > 200*time.Second {
+		if time.Since(t) > 400*time.Second {
 			delete(used, k)
 		}
 	}
-	if seen || age > 90*time.Second {
+	if seen || age > 300*time.Second {
 		return false
 	}
 	used[id] = time.Now()
@@ -185,6 +185,7 @@ func startCompanion() string {
 	})
 	go http.ListenAndServe(":8765", mux)
 
+	go ensureFirewall()
 	go relayLoop()
 	return code
 }

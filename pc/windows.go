@@ -36,6 +36,29 @@ func findMe() {
 	}
 }
 
+// ensureFirewall lets the phone reach this app over USB tethering or Wi-Fi. Windows blocks it otherwise, which looks
+// to the phone like "can't find the computer". It asks for permission (the Windows admin prompt) at most 3 times.
+func ensureFirewall() {
+	const name = "Jarvis phone link"
+	c := exec.Command("netsh", "advfirewall", "firewall", "show", "rule", "name="+name)
+	c.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+	if out, err := c.CombinedOutput(); err == nil && strings.Contains(string(out), name) {
+		return
+	}
+	home, _ := os.UserHomeDir()
+	marker := filepath.Join(home, ".jarvis_fw")
+	n := 0
+	if b, err := os.ReadFile(marker); err == nil {
+		n = len(b)
+	}
+	if n >= 3 {
+		return
+	}
+	os.WriteFile(marker, []byte(strings.Repeat("x", n+1)), 0600)
+	args := `advfirewall firewall add rule name="` + name + `" dir=in action=allow protocol=TCP localport=8765 profile=any`
+	shell32.NewProc("ShellExecuteW").Call(0, wide("runas"), wide("netsh"), wide(args), 0, 0)
+}
+
 func confirm(msg string) bool {
 	// Yes/No, question icon, default No, always on top
 	r, _, _ := user32.NewProc("MessageBoxW").Call(0, wide(msg), wide("Jarvis"), 0x4|0x20|0x100|0x40000)

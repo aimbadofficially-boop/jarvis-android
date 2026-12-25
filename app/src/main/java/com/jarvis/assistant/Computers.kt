@@ -101,7 +101,14 @@ object Computers {
         val sig = hex(hmac(code, "$time\n$body"))
         val url = URL("http://$ip:8765/run")
         val net = networkFor(ctx, ip)
-        val c = (if (net != null) net.openConnection(url) else url.openConnection()) as HttpURLConnection
+        if (net == null) {
+            // A USB-tethering cable (or hotspot) this phone provides has no Android "network" object, so send from that
+            // connection's own address instead of trusting the default route.
+            val (status, text) = rawPost(localAddrFor(ip), ip, mapOf("X-Time" to time, "X-Sig" to sig), body.toByteArray(), connect, wait)
+            if (status !in 200..299) throw Refused(text.take(600))
+            return text.take(600)
+        }
+        val c = net.openConnection(url) as HttpURLConnection
         c.requestMethod = "POST"
         c.connectTimeout = connect
         c.readTimeout = wait
@@ -116,6 +123,61 @@ object Computers {
     }
 
     private class Refused(m: String) : java.io.IOException(m)
+
+    /** This phone's own address on the network that contains [ip], if any. */
+    private fun localAddrFor(ip: String): java.net.InetAddress? {
+        val target = ipv4(ip) ?: return null
+        try {
+            for (ni in java.net.NetworkInterface.getNetworkInterfaces().toList()) {
+                if (!ni.isUp || ni.isLoopback) continue
+                for (ia in ni.interfaceAddresses) {
+                    val a = ia.address as? java.net.Inet4Address ?: continue
+                    val mine = ipv4(a.hostAddress ?: continue) ?: continue
+                    val bits = ia.networkPrefixLength.toInt()
+                    if (bits in 8..30 && (mine shr (32 - bits)) == (target shr (32 - bits))) return a
+                }
+            }
+        } catch (e: Exception) {
+            // fall through
+        }
+        return null
+    }
+
+    /** A plain HTTP POST over a socket bound to [local], for networks Android doesn't route by default. */
+    private fun rawPost(local: java.net.InetAddress?, ip: String, headers: Map<String, String>, body: ByteArray, connect: Int, wait: Int): Pair<Int, String> {
+        val s = java.net.Socket()
+        try {
+            if (local != null) s.bind(java.net.InetSocketAddress(local, 0))
+            s.connect(java.net.InetSocketAddress(ip, 8765), connect)
+            s.soTimeout = wait
+            val head = StringBuilder("POST /run HTTP/1.1\r\nHost: $ip:8765\r\nConnection: close\r\nContent-Length: ${body.size}\r\n")
+            headers.forEach { head.append(it.key).append(": ").append(it.value).append("\r\n") }
+            head.append("\r\n")
+            val out = s.getOutputStream()
+            out.write(head.toString().toByteArray())
+            out.write(body)
+            out.flush()
+            val raw = s.getInputStream().readBytes().toString(Charsets.UTF_8)
+            val status = raw.substringBefore("\r\n").split(" ").getOrNull(1)?.toIntOrNull() ?: 0
+            val heads = raw.substringBefore("\r\n\r\n").lowercase()
+            var text = raw.substringAfter("\r\n\r\n", "")
+            if (heads.contains("transfer-encoding: chunked")) {
+                val sb = StringBuilder()
+                var rest = text
+                while (rest.isNotEmpty()) {
+                    val len = rest.substringBefore("\r\n").trim().toIntOrNull(16) ?: break
+                    if (len == 0) break
+                    rest = rest.substringAfter("\r\n")
+                    sb.append(rest.take(len))
+                    rest = rest.drop(len + 2)
+                }
+                text = sb.toString()
+            }
+            return status to text
+        } finally {
+            try { s.close() } catch (e: Exception) {}
+        }
+    }
 
     // ---------------- relay path (works with no Wi-Fi) ----------------
 
@@ -175,7 +237,10 @@ object Computers {
     // ---------------- public ----------------
 
     /** Looks for the PC on the networks this phone is on (same Wi-Fi, hotspot or USB cable), for when there is no internet. */
+    private var scanNote = ""
+
     private fun scanLocal(ctx: Context, code: String): String? {
+        scanNote = ""
         val bases = LinkedHashSet<String>()
         try {
             java.net.NetworkInterface.getNetworkInterfaces()?.toList().orEmpty().forEach { ni ->
@@ -188,7 +253,9 @@ object Computers {
             return null
         }
         val hosts = bases.flatMap { b -> (1..254).map { "$b.$it" } }
-        if (hosts.isEmpty()) return null
+        if (hosts.isEmpty()) { scanNote = "This phone isn't on any local network (no Wi-Fi, hotspot or USB tethering found)."; return null }
+        val seenRefused = java.util.concurrent.atomic.AtomicReference<String?>(null)
+        val seenOpen = java.util.concurrent.atomic.AtomicReference<String?>(null)
         val pool = java.util.concurrent.Executors.newFixedThreadPool(48)
         val found = java.util.concurrent.atomic.AtomicReference<String?>(null)
         try {
@@ -197,6 +264,8 @@ object Computers {
                     if (found.get() == null) try {
                         val r = sendDirect(ctx, ip, code, "ping", "", wait = 2500, connect = 350)
                         if (r.startsWith("{")) found.compareAndSet(null, r)
+                    } catch (e: Refused) {
+                        seenRefused.compareAndSet(null, ip)
                     } catch (e: Exception) {
                         // not the computer
                     }
@@ -206,6 +275,9 @@ object Computers {
         } finally {
             pool.shutdownNow()
         }
+        scanNote = if (found.get() != null) "" else if (seenRefused.get() != null)
+            "I found a Jarvis PC at ${seenRefused.get()} but it refused the code. Check the code is exact and that the phone's and PC's clocks are within a few minutes."
+        else "I looked on ${bases.joinToString(", ") { "$it.x" }} and nothing answered on port 8765. On the PC, open Jarvis.exe, say yes to the Windows firewall (Allow access) or the admin prompt, and keep the app open."
         return found.get()
     }
 
@@ -214,7 +286,14 @@ object Computers {
         val clean = code.lowercase().filter { it.isLetterOrDigit() }
         if (clean.length < 12) return "That code looks too short. Read the whole code from the Jarvis PC app."
         val info = try {
-            JSONObject(if (Net.online(ctx)) sendRelay(clean, "ping", "") else (scanLocal(ctx, clean) ?: throw java.io.IOException("No internet, and I couldn't find the computer on this network either. Join the same network or use USB tethering.")))
+            var text: String? = null
+            var relayErr: Exception? = null
+            if (Net.online(ctx)) {
+                try { text = sendRelay(clean, "ping", "") } catch (e: Refused) { throw e } catch (e: Exception) { relayErr = e }
+            }
+            if (text == null) text = scanLocal(ctx, clean)
+            if (text == null) throw java.io.IOException((if (relayErr != null) "The internet route failed (${relayErr.message}). " else "There is no internet on this phone. ") + scanNote)
+            JSONObject(text)
         } catch (e: Refused) {
             return "The computer refused: ${e.message}"
         } catch (e: java.io.IOException) {
