@@ -8,7 +8,7 @@ A voice assistant that can control your phone. Claude is the brain, and replies 
 3. Open it and allow "install unknown apps" for your browser when asked.
 
 ## Set it up
-1. Open Jarvis, tap **Settings**, and paste an Anthropic API key (console.anthropic.com), or a FastRouter key (fastrouter.ai). For FastRouter, tick "Use FastRouter instead of Anthropic" and tap "Choose model from list" to pick a model.
+1. Open Jarvis, tap **Settings**, and paste an Anthropic API key (console.anthropic.com), or use a free Groq key (console.groq.com): tap "Use Groq", paste the key, and tick "Use this provider instead of Anthropic". Any OpenAI-style provider works by changing the provider address and model.
 2. Optional: paste a Fish Audio API key for the Jarvis voice (free models work) and for voice recognition. Without it, the phone's own voice is used. Use "Find a voice" in Settings to pick another.
 3. Tap **Permissions** and allow the ones you want (microphone, calls, texts, contacts).
 4. Tap **Screen control** and turn Jarvis on under Accessibility. This lets it read the screen and tap, type and scroll.

@@ -12,9 +12,10 @@ button{background:#1579a8;color:#fff;border:0;border-radius:8px;padding:9px 13px
 <div id="log"></div>
 <div id="set">
 <label>Anthropic API key</label><input id="anthropic" type="password">
-<label><input id="usefr" type="checkbox" style="flex:none"> Use FastRouter instead</label>
-<label>FastRouter key</label><input id="fastrouter" type="password">
-<label>FastRouter model</label><input id="model">
+<label><input id="usefr" type="checkbox" style="flex:none"> Use this provider instead of Anthropic</label>
+<label>Provider key (a free Groq key from console.groq.com works)</label><input id="fastrouter" type="password">
+<label>Provider address</label><input id="base">
+<label>Provider model</label><input id="model">
 <label>Fish Audio key (optional voice)</label><input id="fish" type="password">
 <label>Fish voice id (same as the app)</label><input id="voice">
 <button id="save">Save</button>
@@ -68,7 +69,7 @@ const c=$('orb').getContext('2d');
  if(state=='thinking')for(let k=0;k<3;k++){const f=t*3.5+k*2.09;ring(B*1.45,.9,4,f,f+.96)}
  if(state=='listening'){const p=t*1.2%1;ring(B*(1.4+p),.7*(1-p),2)}
  requestAnimationFrame(draw)})();
-const keys=['anthropic','fastrouter','model','fish','voice'];
+const keys=['anthropic','fastrouter','base','model','fish','voice'];
 async function settings(b){const s=await(await post('/settings',b)).json();keys.forEach(k=>$(k).value=s[k]);$('usefr').checked=s.usefr;$('code').textContent=s.code;return s}
 function show(on){$('set').style.display=on?'flex':'none';$('log').style.display=on?'none':''}
 $('gear').onclick=()=>show($('set').style.display!='flex');

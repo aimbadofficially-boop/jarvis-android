@@ -23,8 +23,8 @@ import (
 var page []byte
 
 type Config struct {
-	Anthropic, FastRouter, FrModel, Fish, Voice, Token string
-	UseFr                                              bool
+	Anthropic, FastRouter, FrModel, FrBase, Fish, Voice, Token string
+	UseFr                                                      bool
 	Memory                                             []string
 }
 
@@ -39,6 +39,8 @@ var (
 )
 
 const port = "8767"
+const defaultBase = "https://api.groq.com/openai/v1"
+const defaultModel = "openai/gpt-oss-120b"
 const defaultVoice = "14129c3e320149449d6bada6862f7338"
 
 func dir() string {
@@ -285,6 +287,20 @@ func run(name string, in M) string {
 	return "Unknown tool."
 }
 
+func orModel(v string) string {
+	if v == "" {
+		return defaultModel
+	}
+	return v
+}
+
+func orBase(v string) string {
+	if v == "" {
+		return defaultBase
+	}
+	return v
+}
+
 func orDefault(v string) string {
 	if v == "" {
 		return defaultVoice
@@ -325,7 +341,7 @@ func chat(user string) (string, error) {
 	cfgMu.Lock()
 	c := cfg
 	cfgMu.Unlock()
-	if (!c.UseFr && c.Anthropic == "") || (c.UseFr && (c.FastRouter == "" || c.FrModel == "")) {
+	if (!c.UseFr && c.Anthropic == "") || (c.UseFr && c.FastRouter == "") {
 		return "Add your API key in Settings first, boss.", nil
 	}
 	if len(msgs) > 30 {
@@ -347,8 +363,15 @@ func loop(c Config) (string, error) {
 				ft = append(ft, M{"type": "function", "function": M{"name": t["name"], "description": t["description"], "parameters": t["input_schema"]}})
 			}
 			all := append([]any{M{"role": "system", "content": system()}}, msgs...)
-			r, err := api("https://api.fastrouter.ai/api/v1/chat/completions", map[string]string{"Authorization": "Bearer " + c.FastRouter},
-				M{"model": c.FrModel, "max_tokens": 1500, "tools": ft, "messages": all})
+			base, model := strings.TrimRight(c.FrBase, "/"), c.FrModel
+			if base == "" {
+				base = defaultBase
+			}
+			if model == "" {
+				model = defaultModel
+			}
+			r, err := api(base+"/chat/completions", map[string]string{"Authorization": "Bearer " + c.FastRouter},
+				M{"model": model, "max_tokens": 1500, "tools": ft, "messages": all})
 			if err != nil {
 				return "", err
 			}
@@ -455,6 +478,11 @@ func speak(w http.ResponseWriter, text string) {
 func main() {
 	b, _ := os.ReadFile(filepath.Join(dir(), "config.json"))
 	json.Unmarshal(b, &cfg)
+	if cfg.FrBase == "" && cfg.FastRouter != "" {
+		// FastRouter is gone: forget its key so it is never sent to a different provider.
+		cfg.FastRouter, cfg.FrModel = "", ""
+		save()
+	}
 	if cfg.Token == "" {
 		cfg.Token = random(16)
 		save()
@@ -502,11 +530,11 @@ func main() {
 			cfgMu.Lock()
 			defer cfgMu.Unlock()
 			if in["save"] == true {
-				cfg.Anthropic, cfg.FastRouter, cfg.FrModel = s("anthropic"), s("fastrouter"), s("model")
+				cfg.Anthropic, cfg.FastRouter, cfg.FrModel, cfg.FrBase = s("anthropic"), s("fastrouter"), s("model"), s("base")
 				cfg.Fish, cfg.Voice, cfg.UseFr = s("fish"), s("voice"), in["usefr"] == true
 				save()
 			}
-			json.NewEncoder(w).Encode(M{"anthropic": cfg.Anthropic, "fastrouter": cfg.FastRouter, "model": cfg.FrModel,
+			json.NewEncoder(w).Encode(M{"anthropic": cfg.Anthropic, "fastrouter": cfg.FastRouter, "model": orModel(cfg.FrModel), "base": orBase(cfg.FrBase),
 				"fish": cfg.Fish, "voice": orDefault(cfg.Voice), "usefr": cfg.UseFr, "code": code})
 		case "/findphone":
 			findPhone()

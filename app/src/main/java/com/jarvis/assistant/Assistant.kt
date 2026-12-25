@@ -85,15 +85,15 @@ class Assistant(
         val useFr = prefs.getBoolean("use_fr", false)
         val key = prefs.getString(if (useFr) "fastrouter" else "anthropic", "").orEmpty()
         if (key.isBlank()) return "Add your API key in Settings first."
-        if (useFr && prefs.getString("fr_model", "").orEmpty().isBlank()) return "Choose a FastRouter model in Settings first."
         return null
     }
 
     private fun makeBrain(sys: () -> String): Thinker {
         val useFr = prefs.getBoolean("use_fr", false)
         val key = prefs.getString(if (useFr) "fastrouter" else "anthropic", "").orEmpty()
-        val model = prefs.getString("fr_model", "").orEmpty()
-        return if (useFr) FastRouterBrain(key, model, sys, toolList()) else Brain(key, sys, toolList())
+        val model = prefs.getString("fr_model", "").orEmpty().ifBlank { Provider.DEFAULT_MODEL }
+        val base = prefs.getString("fr_base", "").orEmpty().ifBlank { Provider.DEFAULT_BASE }
+        return if (useFr) OpenAiBrain(base, key, model, sys, toolList()) else Brain(key, sys, toolList())
     }
 
     private fun thinker(): Thinker? {
@@ -101,7 +101,7 @@ class Assistant(
         val useFr = prefs.getBoolean("use_fr", false)
         val key = prefs.getString(if (useFr) "fastrouter" else "anthropic", "").orEmpty()
         val model = prefs.getString("fr_model", "").orEmpty()
-        val id = "$useFr|$key|$model"
+        val id = "$useFr|$key|$model|" + prefs.getString("fr_base", "").orEmpty()
         if (brain == null || brainKey != id) {
             brain = makeBrain { systemPrompt() }
             brainKey = id

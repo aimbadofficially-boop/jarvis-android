@@ -100,6 +100,10 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Quiet.release(this)
+        if (!prefs.getBoolean("provider_v2", false)) {
+            // FastRouter is gone: forget its key and model so the old key isn't sent to a new provider.
+            prefs.edit().remove("fastrouter").remove("fr_model").putBoolean("provider_v2", true).apply()
+        }
         assistant = Assistant(this, confirm = { msg -> confirmDialog(msg) }, askText = { p -> passcodeDialog(p) })
         listener = Listener(this)
         buildUi()
@@ -390,21 +394,32 @@ class MainActivity : AppCompatActivity() {
             return e
         }
         val claudeKey = field("Anthropic API key", "anthropic", true)
-        val frKey = field("FastRouter API key", "fastrouter", true)
-        val frModel = field("FastRouter model (type one, or use the button below)", "fr_model", false)
+        val frKey = field("Other AI provider key (Groq's free key works)", "fastrouter", true)
+        val frBase = field("Provider address", "fr_base", false, Provider.DEFAULT_BASE)
+        val frModel = field("Provider model (type one, or use the button below)", "fr_model", false, Provider.DEFAULT_MODEL)
+        box.addView(Button(this).apply {
+            text = "Use Groq (free, renews daily)"
+            isAllCaps = false
+            setOnClickListener {
+                frBase.setText(Provider.DEFAULT_BASE)
+                frModel.setText(Provider.DEFAULT_MODEL)
+                Toast.makeText(this@MainActivity, "Get a free key at console.groq.com, paste it above, then tick the box below.", Toast.LENGTH_LONG).show()
+            }
+        })
         val pick = Button(this).apply {
             text = "Choose model from list"
             isAllCaps = false
             setOnClickListener {
                 val k = frKey.text.toString().trim()
                 if (k.isEmpty()) {
-                    Toast.makeText(this@MainActivity, "Enter your FastRouter API key first", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@MainActivity, "Enter the provider key first", Toast.LENGTH_SHORT).show()
                     return@setOnClickListener
                 }
                 text = "Loading models…"
                 lifecycleScope.launch {
                     try {
-                        val models = withContext(Dispatchers.IO) { FastRouter.listModels(k) }
+                        val base = frBase.text.toString().trim().ifEmpty { Provider.DEFAULT_BASE }
+                        val models = withContext(Dispatchers.IO) { Provider.listModels(base, k) }
                         text = "Choose model from list"
                         if (models.isEmpty()) {
                             Toast.makeText(this@MainActivity, "No models returned", Toast.LENGTH_LONG).show()
@@ -425,7 +440,7 @@ class MainActivity : AppCompatActivity() {
         }
         box.addView(pick)
         val useFr = CheckBox(this).apply {
-            text = "Use FastRouter instead of Anthropic"
+            text = "Use this provider instead of Anthropic"
             isChecked = prefs.getBoolean("use_fr", false)
         }
         box.addView(useFr)
@@ -497,7 +512,8 @@ class MainActivity : AppCompatActivity() {
                 prefs.edit()
                     .putString("anthropic", claudeKey.text.toString().trim())
                     .putString("fastrouter", frKey.text.toString().trim())
-                    .putString("fr_model", frModel.text.toString().trim())
+                    .putString("fr_base", frBase.text.toString().trim().ifEmpty { Provider.DEFAULT_BASE })
+                    .putString("fr_model", frModel.text.toString().trim().ifEmpty { Provider.DEFAULT_MODEL })
                     .putBoolean("use_fr", useFr.isChecked)
                     .putString("fish", fishKey.text.toString().trim())
                     .putString("fish_voice", voiceId.text.toString().trim().ifEmpty { FishAudio.DEFAULT_VOICE })

@@ -161,8 +161,9 @@ interface Thinker {
     }
 }
 
-/** Same job as Brain, but through FastRouter (OpenAI-style chat completions). */
-class FastRouterBrain(
+/** Same job as Brain, but through any OpenAI-style provider (Groq, OpenRouter, Gemini's compatible endpoint and so on). */
+class OpenAiBrain(
+    private val base: String,
     private val apiKey: String,
     private val model: String,
     private val system: () -> String,
@@ -176,14 +177,34 @@ class FastRouterBrain(
                     "function",
                     JSONObject()
                         .put("name", t.getString("name"))
-                        .put("description", t.getString("description"))
-                        .put("parameters", t.getJSONObject("input_schema"))
+                        .put("description", shortText(t.getString("description"), 110))
+                        .put("parameters", slim(t.getJSONObject("input_schema")))
                 )
             )
         }
     }
     private var messages = fresh()
     override var maxRounds = 8
+
+    companion object {
+        /** First sentence only, so free providers with daily token caps last longer. */
+        fun shortText(s: String, max: Int): String {
+            val first = s.substringBefore(". ").trim()
+            return if (first.length <= max) first else first.take(max - 1).trimEnd() + "…"
+        }
+
+        fun slim(schema: JSONObject): JSONObject {
+            val s = JSONObject(schema.toString())
+            s.optJSONObject("properties")?.let { p ->
+                for (k in p.keys().asSequence().toList()) {
+                    val prop = p.optJSONObject(k) ?: continue
+                    val d = prop.optString("description")
+                    if (d.length > 48) prop.put("description", shortText(d, 48))
+                }
+            }
+            return s
+        }
+    }
 
     private fun fresh() = JSONArray().put(JSONObject().put("role", "system").put("content", system()))
 
@@ -257,7 +278,7 @@ class FastRouterBrain(
             .put("max_tokens", 1500)
             .put("tools", tools)
             .put("messages", messages)
-        val conn = URL(FastRouter.BASE + "/chat/completions").openConnection() as HttpURLConnection
+        val conn = URL(base.trimEnd('/') + "/chat/completions").openConnection() as HttpURLConnection
         conn.requestMethod = "POST"
         conn.connectTimeout = 15000
         conn.readTimeout = 60000
@@ -268,26 +289,28 @@ class FastRouterBrain(
         val code = conn.responseCode
         val stream = if (code in 200..299) conn.inputStream else conn.errorStream
         val text = stream.bufferedReader().use { it.readText() }
-        if (code !in 200..299) throw Exception("FastRouter error $code: ${text.take(200)}")
+        if (code !in 200..299) throw Exception("AI provider error $code: ${text.take(200)}")
         val json = JSONObject(text)
-        if (json.has("error")) throw Exception("FastRouter: ${json.getJSONObject("error").optString("message").take(200)}")
+        if (json.has("error")) throw Exception("AI provider: ${json.optJSONObject("error")?.optString("message").orEmpty().take(200)}")
         return json
     }
 }
 
-object FastRouter {
-    const val BASE = "https://api.fastrouter.ai/api/v1"
+object Provider {
+    /** Groq's free plan: fast, no card, and the allowance renews every day. */
+    const val DEFAULT_BASE = "https://api.groq.com/openai/v1"
+    const val DEFAULT_MODEL = "openai/gpt-oss-120b"
 
-    /** Asks FastRouter which models this key can use. Call from a background thread. */
-    fun listModels(apiKey: String): List<String> {
-        val conn = URL("$BASE/models").openConnection() as HttpURLConnection
+    /** Asks the provider which models this key can use. Call from a background thread. */
+    fun listModels(base: String, apiKey: String): List<String> {
+        val conn = URL(base.trimEnd('/') + "/models").openConnection() as HttpURLConnection
         conn.connectTimeout = 15000
         conn.readTimeout = 30000
         conn.setRequestProperty("Authorization", "Bearer $apiKey")
         val code = conn.responseCode
         val stream = if (code in 200..299) conn.inputStream else conn.errorStream
         val text = stream.bufferedReader().use { it.readText() }
-        if (code !in 200..299) throw Exception("FastRouter error $code: ${text.take(150)}")
+        if (code !in 200..299) throw Exception("AI provider error $code: ${text.take(150)}")
         val data = JSONObject(text).getJSONArray("data")
         val ids = ArrayList<String>()
         for (i in 0 until data.length()) ids.add(data.getJSONObject(i).getString("id"))
