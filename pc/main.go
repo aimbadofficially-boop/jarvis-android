@@ -300,6 +300,26 @@ func run(name string, in M) string {
 	return "Unknown tool."
 }
 
+// Bump this on every PC release so a newer exe can replace an older one that is still running.
+const appVersion = 70
+
+func tokenReq(method, path string) (*http.Response, error) {
+	req, _ := http.NewRequest(method, "http://127.0.0.1:"+port+path, nil)
+	req.Header.Set("X-Token", cfg.Token)
+	return (&http.Client{Timeout: 3 * time.Second}).Do(req)
+}
+
+func sameVersionRunning() bool {
+	r, err := tokenReq("GET", "/version")
+	if err != nil {
+		return false
+	}
+	defer r.Body.Close()
+	var v struct{ V int }
+	json.NewDecoder(io.LimitReader(r.Body, 1000)).Decode(&v)
+	return v.V == appVersion
+}
+
 const fastBase = "https://go.fastrouter.ai/api/v1"
 const fastDefaultModel = "openai/gpt-4o-mini"
 
@@ -545,9 +565,21 @@ func main() {
 	}
 	ln, err := net.Listen("tcp", "127.0.0.1:"+port)
 	link := "http://127.0.0.1:" + port + "/#" + url.QueryEscape(cfg.Token)
-	if err != nil { // already running: just show the window
-		openWindow(link)
-		return
+	if err != nil { // already running
+		if sameVersionRunning() {
+			openWindow(link)
+			return
+		}
+		// An older Jarvis is still running in the background: close it and take over.
+		tokenReq("POST", "/quit")
+		for i := 0; i < 20 && err != nil; i++ {
+			time.Sleep(250 * time.Millisecond)
+			ln, err = net.Listen("tcp", "127.0.0.1:"+port)
+		}
+		if err != nil {
+			openWindow(link)
+			return
+		}
 	}
 	startExtras()
 	code := startCompanion()
@@ -604,6 +636,8 @@ func main() {
 		case "/findphone":
 			findPhone()
 			json.NewEncoder(w).Encode(M{"ok": true})
+		case "/version":
+			json.NewEncoder(w).Encode(M{"v": appVersion})
 		case "/quit":
 			os.Exit(0)
 		}
