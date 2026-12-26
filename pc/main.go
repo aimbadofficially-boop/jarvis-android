@@ -26,12 +26,16 @@ type Config struct {
 	Anthropic, FastRouter, FrModel, FrBase, Fish, Voice, Token string
 	UseFr                                                      bool
 	// Which AI to use: "anthropic", "fastrouter" or "other" (any OpenAI-style key; FastRouter, FrModel and FrBase above are the "other" slot).
-	Provider           string
-	FastKey, FastModel string
-	GeminiKey          string
-	GeminiVoiceOn      bool
-	GeminiVoiceName    string
-	Memory             []string
+	Provider                         string
+	FastKey, FastModel               string
+	GeminiKey                        string
+	GeminiVoiceOn                    bool
+	GeminiVoiceName                  string
+	GmailUser, GmailPass, GmailExtra string
+	Routines                         map[string]string
+	EveningTime                      string
+	Blocks                           map[string]int64
+	Memory                           []string
 }
 
 var (
@@ -290,6 +294,9 @@ func run(name string, in M) string {
 		save()
 		return "Done."
 	}
+	if r, ok := runExtra(name, in); ok {
+		return r
+	}
 	return "Unknown tool."
 }
 
@@ -391,7 +398,7 @@ func chat(user string) (string, error) {
 	if len(msgs) > 30 {
 		msgs, tainted = nil, false
 	}
-	msgs = append(msgs, M{"role": "user", "content": user})
+	msgs = append(msgs, M{"role": "user", "content": routineRewrite(user)})
 	reply, err := loop(c)
 	if err != nil {
 		msgs, tainted = nil, false
@@ -542,6 +549,7 @@ func main() {
 		openWindow(link)
 		return
 	}
+	startExtras()
 	code := startCompanion()
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
@@ -584,11 +592,13 @@ func main() {
 				cfg.Provider = s("provider")
 				cfg.UseFr = cfg.Provider == "other"
 				cfg.FastKey, cfg.FastModel = s("fastkey"), s("fastmodel")
+				cfg.GmailUser, cfg.GmailPass, cfg.GmailExtra = s("gmailuser"), s("gmailpass"), s("gmailextra")
 				cfg.GeminiKey, cfg.GeminiVoiceName, cfg.GeminiVoiceOn = s("geminikey"), s("geminivoice"), in["geminion"] == true
 				save()
 			}
 			json.NewEncoder(w).Encode(M{"anthropic": cfg.Anthropic, "fastrouter": cfg.FastRouter, "model": orModel(cfg.FrModel), "base": orBase(cfg.FrBase),
 				"fish": cfg.Fish, "voice": orDefault(cfg.Voice), "usefr": cfg.UseFr, "code": code,
+				"gmailuser": cfg.GmailUser, "gmailpass": cfg.GmailPass, "gmailextra": cfg.GmailExtra,
 				"provider": provider(cfg), "fastkey": cfg.FastKey, "fastmodel": cfg.FastModel,
 				"geminikey": cfg.GeminiKey, "geminion": cfg.GeminiVoiceOn, "geminivoice": cfg.GeminiVoiceName})
 		case "/findphone":

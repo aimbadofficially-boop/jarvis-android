@@ -27,6 +27,9 @@ button{background:#1579a8;color:#fff;border:0;border-radius:8px;padding:9px 13px
 <label>Gemini voice name (Charon, Puck, Kore, Orus, Fenrir...)</label><input id="geminivoice">
 <label>Fish Audio key (optional voice)</label><input id="fish" type="password">
 <label>Fish voice id (same as the app)</label><input id="voice">
+<label>Gmail address (optional)</label><input id="gmailuser">
+<label>Gmail app password (16 letters, not your normal password)</label><input id="gmailpass" type="password">
+<label>More Gmail accounts, one per line: address then app password</label><textarea id="gmailextra" rows="3" style="flex:none"></textarea>
 <button id="save">Save</button>
 <p>Phone pairing code: <b id="code"></b> <button id="copycode">Copy code</button><br>Easiest: scan this QR code with the phone camera and tap the link. Or in the phone app, open Menu, Pair with computer, and paste the code. It works over the internet, so no Wi-Fi is needed.</p>
 <div id="qr" style="background:#fff;padding:8px;display:inline-block;border-radius:6px"></div>
@@ -80,7 +83,7 @@ const c=$('orb').getContext('2d');
  if(state=='thinking')for(let k=0;k<3;k++){const f=t*3.5+k*2.09;ring(B*1.45,.9,4,f,f+.96)}
  if(state=='listening'){const p=t*1.2%1;ring(B*(1.4+p),.7*(1-p),2)}
  requestAnimationFrame(draw)})();
-const keys=['anthropic','fastrouter','base','model','fish','voice','fastkey','fastmodel','geminikey','geminivoice'];
+const keys=['anthropic','fastrouter','base','model','fish','voice','fastkey','fastmodel','geminikey','geminivoice','gmailuser','gmailpass','gmailextra'];
 const provider=()=>(document.querySelector('input[name=prov]:checked')||{}).value||'anthropic';
 async function settings(b){const s=await(await post('/settings',b)).json();keys.forEach(k=>$(k).value=s[k]);document.querySelectorAll('input[name=prov]').forEach(r=>r.checked=r.value==s.provider);$('geminion').checked=s.geminion;$('code').textContent=s.code;qr(s.code);return s}
 let qrFor='';function qr(c){if(!c||c==qrFor||!window.QRCode)return;qrFor=c;$('qr').innerHTML='';new QRCode($('qr'),{text:'jarvis://pair/'+c.replace(/[^0-9a-zA-Z]/g,''),width:160,height:160})}
