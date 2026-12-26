@@ -82,26 +82,30 @@ class Assistant(
 
     /** Returns a short message if something is missing in Settings, or null if ready. */
     fun configProblem(): String? {
-        val useFr = prefs.getBoolean("use_fr", false)
-        val key = prefs.getString(if (useFr) "fastrouter" else "anthropic", "").orEmpty()
-        if (key.isBlank()) return "Add your API key in Settings first."
+        if (activeKey().isBlank()) return "Add your API key in Settings first."
         return null
     }
 
+    /** Which of the three AI choices is selected: anthropic, fastrouter or other (any OpenAI-style provider). */
+    private fun kind(): String = prefs.getString("provider", null) ?: if (prefs.getBoolean("use_fr", false)) "other" else "anthropic"
+
+    private fun activeKey(): String = prefs.getString(when (kind()) { "fastrouter" -> "frouter_key"; "other" -> "fastrouter"; else -> "anthropic" }, "").orEmpty()
+
     private fun makeBrain(sys: () -> String): Thinker {
-        val useFr = prefs.getBoolean("use_fr", false)
-        val key = prefs.getString(if (useFr) "fastrouter" else "anthropic", "").orEmpty()
-        val model = prefs.getString("fr_model", "").orEmpty().ifBlank { Provider.DEFAULT_MODEL }
-        val base = prefs.getString("fr_base", "").orEmpty().ifBlank { Provider.DEFAULT_BASE }
-        return if (useFr) OpenAiBrain(base, key, model, sys, toolList()) else Brain(key, sys, toolList())
+        val key = activeKey()
+        return when (kind()) {
+            "fastrouter" -> OpenAiBrain(Provider.FASTROUTER_BASE, key, prefs.getString("frouter_model", "").orEmpty().ifBlank { Provider.FASTROUTER_MODEL }, sys, toolList())
+            "other" -> OpenAiBrain(
+                prefs.getString("fr_base", "").orEmpty().ifBlank { Provider.DEFAULT_BASE }, key,
+                prefs.getString("fr_model", "").orEmpty().ifBlank { Provider.DEFAULT_MODEL }, sys, toolList()
+            )
+            else -> Brain(key, sys, toolList())
+        }
     }
 
     private fun thinker(): Thinker? {
         if (configProblem() != null) return null
-        val useFr = prefs.getBoolean("use_fr", false)
-        val key = prefs.getString(if (useFr) "fastrouter" else "anthropic", "").orEmpty()
-        val model = prefs.getString("fr_model", "").orEmpty()
-        val id = "$useFr|$key|$model|" + prefs.getString("fr_base", "").orEmpty()
+        val id = "${kind()}|${activeKey()}|" + prefs.getString("fr_model", "").orEmpty() + "|" + prefs.getString("frouter_model", "").orEmpty() + "|" + prefs.getString("fr_base", "").orEmpty()
         if (brain == null || brainKey != id) {
             brain = makeBrain { systemPrompt() }
             brainKey = id

@@ -96,7 +96,7 @@ object Stt {
     fun geminiKey(p: SharedPreferences): String {
         val own = p.getString("gemini_key", "").orEmpty()
         if (own.isNotBlank()) return own
-        return if (p.getString("fr_base", "").orEmpty().contains("generativelanguage")) p.getString("fastrouter", "").orEmpty() else ""
+        return if (p.getString("provider", "other") == "other" && p.getString("fr_base", "").orEmpty().contains("generativelanguage")) p.getString("fastrouter", "").orEmpty() else ""
     }
 
     fun geminiOn(p: SharedPreferences) = p.getBoolean("gemini_voice", false) && geminiKey(p).isNotBlank()

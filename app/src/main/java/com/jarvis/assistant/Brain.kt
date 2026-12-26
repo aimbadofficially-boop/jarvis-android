@@ -298,6 +298,8 @@ class OpenAiBrain(
 
 object Provider {
     /** Gemini's free tier through its OpenAI-compatible address. */
+    const val FASTROUTER_BASE = "https://go.fastrouter.ai/api/v1"
+    const val FASTROUTER_MODEL = "openai/gpt-4o-mini"
     const val DEFAULT_BASE = GeminiVoice.CHAT_BASE
     const val DEFAULT_MODEL = GeminiVoice.CHAT_MODEL
 

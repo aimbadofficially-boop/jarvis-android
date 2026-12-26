@@ -14,6 +14,8 @@ import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.RadioButton
+import android.widget.RadioGroup
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
@@ -399,8 +401,35 @@ class MainActivity : AppCompatActivity() {
             box.addView(e)
             return e
         }
-        val claudeKey = field("Anthropic API key", "anthropic", true)
-        val frKey = field("AI provider key (Gemini key from aistudio.google.com is free)", "fastrouter", true)
+        val cur = prefs.getString("provider", null) ?: if (prefs.getBoolean("use_fr", false)) "other" else "anthropic"
+        box.addView(TextView(this).apply { text = "Which AI should Jarvis use?"; setPadding(0, dp(4), 0, dp(4)) })
+        val choice = RadioGroup(this)
+        val rbAnthropic = RadioButton(this).apply { text = "Anthropic (Claude)"; id = View.generateViewId() }
+        val rbFast = RadioButton(this).apply { text = "FastRouter"; id = View.generateViewId() }
+        val rbOther = RadioButton(this).apply { text = "Any other API key (Gemini, Groq, OpenRouter...)"; id = View.generateViewId() }
+        choice.addView(rbAnthropic); choice.addView(rbFast); choice.addView(rbOther)
+        choice.check(when (cur) { "fastrouter" -> rbFast.id; "other" -> rbOther.id; else -> rbAnthropic.id })
+        box.addView(choice)
+        val claudeKey = field("1. Anthropic API key", "anthropic", true)
+        val fastKey = field("2. FastRouter API key", "frouter_key", true)
+        val fastModel = field("FastRouter model (for example openai/gpt-4o-mini)", "frouter_model", false, Provider.FASTROUTER_MODEL)
+        box.addView(Button(this).apply {
+            text = "Choose FastRouter model from list"
+            isAllCaps = false
+            setOnClickListener {
+                val k = fastKey.text.toString().trim()
+                if (k.isEmpty()) { Toast.makeText(this@MainActivity, "Enter the FastRouter key first", Toast.LENGTH_SHORT).show(); return@setOnClickListener }
+                lifecycleScope.launch {
+                    try {
+                        val models = withContext(Dispatchers.IO) { Provider.listModels(Provider.FASTROUTER_BASE, k) }
+                        if (models.isEmpty()) Toast.makeText(this@MainActivity, "No models returned", Toast.LENGTH_LONG).show()
+                        else AlertDialog.Builder(this@MainActivity).setTitle("Choose a model").setItems(models.toTypedArray()) { _, i -> fastModel.setText(models[i]) }.show()
+                    } catch (e: CancellationException) { throw e
+                    } catch (e: Exception) { Toast.makeText(this@MainActivity, "Couldn't load models: ${e.message}", Toast.LENGTH_LONG).show() }
+                }
+            }
+        })
+        val frKey = field("3. Any other API key (Gemini key from aistudio.google.com is free)", "fastrouter", true)
         val frBase = field("Provider address", "fr_base", false, Provider.DEFAULT_BASE)
         val frModel = field("Provider model (type one, or use the button below)", "fr_model", false, Provider.DEFAULT_MODEL)
         box.addView(Button(this).apply {
@@ -454,11 +483,6 @@ class MainActivity : AppCompatActivity() {
             }
         }
         box.addView(pick)
-        val useFr = CheckBox(this).apply {
-            text = "Use this provider instead of Anthropic"
-            isChecked = prefs.getBoolean("use_fr", false)
-        }
-        box.addView(useFr)
         val geminiKeyField = field("Gemini API key for voice (optional; leave blank to reuse the provider key above when it is Gemini)", "gemini_key", true)
         val geminiVoiceOn = CheckBox(this).apply {
             text = "Use Gemini for the Jarvis voice and for understanding speech"
@@ -540,7 +564,9 @@ class MainActivity : AppCompatActivity() {
                     .putString("fastrouter", frKey.text.toString().trim())
                     .putString("fr_base", frBase.text.toString().trim().ifEmpty { Provider.DEFAULT_BASE })
                     .putString("fr_model", frModel.text.toString().trim().ifEmpty { Provider.DEFAULT_MODEL })
-                    .putBoolean("use_fr", useFr.isChecked)
+                    .putString("provider", when (choice.checkedRadioButtonId) { rbFast.id -> "fastrouter"; rbOther.id -> "other"; else -> "anthropic" })
+                    .putString("frouter_key", fastKey.text.toString().trim())
+                    .putString("frouter_model", fastModel.text.toString().trim().ifEmpty { Provider.FASTROUTER_MODEL })
                     .putString("gemini_key", geminiKeyField.text.toString().trim())
                     .putBoolean("gemini_voice", geminiVoiceOn.isChecked)
                     .putString("gemini_voice_name", geminiVoiceName.text.toString().trim().ifEmpty { GeminiVoice.DEFAULT_VOICE })
