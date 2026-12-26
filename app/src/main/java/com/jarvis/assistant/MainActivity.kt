@@ -118,6 +118,7 @@ class MainActivity : AppCompatActivity() {
         if (Transcript.all(this).isEmpty()) append("Jarvis: Good to see you, boss. Open Menu, then Settings and add your keys, then tap Talk. Turn on Listening and I'll wake to \"Jarvis\" or a double clap even when the app is closed.")
         if (savedInstanceState == null) handleShare(intent)
         handleCamera(intent)
+        handlePair(intent)
         checkUpdate(false)
     }
 
@@ -126,6 +127,54 @@ class MainActivity : AppCompatActivity() {
         setIntent(intent)
         handleShare(intent)
         handleCamera(intent)
+        handlePair(intent)
+    }
+
+    /** The PC shows a QR code that opens jarvis://pair/<code>; scanning it with the phone camera lands here. */
+    private fun handlePair(i: Intent?) {
+        val d = i?.data ?: return
+        if (i.action != Intent.ACTION_VIEW || d.scheme != "jarvis" || d.host != "pair") return
+        val code = d.pathSegments.firstOrNull().orEmpty()
+        setIntent(Intent())
+        if (code.isBlank()) return
+        AlertDialog.Builder(this)
+            .setTitle("Pair with your computer?")
+            .setMessage("Connect this phone to the Jarvis PC app that showed this code.")
+            .setPositiveButton("Pair") { _, _ -> startPair(code) }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun startPair(code: String) {
+        Toast.makeText(this, "Pairing…", Toast.LENGTH_SHORT).show()
+        lifecycleScope.launch {
+            val r = withContext(Dispatchers.IO) { try { Computers.pair(this@MainActivity, code) } catch (e: Exception) { "Pairing failed: ${e.message}" } }
+            append("Jarvis: $r")
+            Toast.makeText(this@MainActivity, r.take(120), Toast.LENGTH_LONG).show()
+        }
+    }
+
+    /** Menu: type, paste or confirm the code from the PC app. */
+    private fun showPairDialog() {
+        val clip = (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
+        val fromClip = clip.substringAfterLast('/').filter { it.isLetterOrDigit() }.takeIf { it.length in 12..64 }.orEmpty()
+        val e = EditText(this).apply { hint = "Pairing code from the PC app"; setText(fromClip) }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), 0)
+            addView(TextView(this@MainActivity).apply { text = "Open the Jarvis PC app. Either scan the QR code it shows with your phone camera, or copy the code there and paste it here." })
+            addView(e)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Pair with computer")
+            .setView(box)
+            .setPositiveButton("Pair") { _, _ -> e.text.toString().trim().let { if (it.isNotEmpty()) startPair(it.substringAfterLast('/')) } }
+            .setNeutralButton("Paste") { _, _ ->
+                val c2 = (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
+                if (c2.isNotBlank()) startPair(c2.trim().substringAfterLast('/')) else Toast.makeText(this, "Nothing copied yet", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     /** Jarvis asked to look at something with the camera ("what is this?"). */
@@ -363,6 +412,7 @@ class MainActivity : AppCompatActivity() {
             "Backup / restore",
             "Download memory & routines",
             "Check for updates",
+            "Pair with computer",
         )
         AlertDialog.Builder(this)
             .setTitle("Menu")
@@ -381,6 +431,7 @@ class MainActivity : AppCompatActivity() {
                     10 -> showBackup()
                     11 -> exportReadable.launch("jarvis-memory-and-routines.txt")
                     12 -> checkUpdate(true)
+                    13 -> showPairDialog()
                 }
             }
             .show()

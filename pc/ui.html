@@ -19,10 +19,12 @@ button{background:#1579a8;color:#fff;border:0;border-radius:8px;padding:9px 13px
 <label>Fish Audio key (optional voice)</label><input id="fish" type="password">
 <label>Fish voice id (same as the app)</label><input id="voice">
 <button id="save">Save</button>
-<p>Phone pairing code: <b id="code"></b><br>On the phone, say or type: pair my computer, then the code. It works over the internet, so no Wi-Fi is needed.</p>
+<p>Phone pairing code: <b id="code"></b> <button id="copycode">Copy code</button><br>Easiest: scan this QR code with the phone camera and tap the link. Or in the phone app, open Menu, Pair with computer, and paste the code. It works over the internet, so no Wi-Fi is needed.</p>
+<div id="qr" style="background:#fff;padding:8px;display:inline-block;border-radius:6px"></div>
 <button id="findphone">Find my phone</button> <small>(the phone rings if Jarvis is listening there)</small><br><button id="quit">Quit Jarvis</button>
 </div>
 <div class="row"><input id="text" placeholder="Type to Jarvis…"><button id="send">Send</button><button id="mic">Mic</button><button id="gear">Settings</button></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script>
 const $=id=>document.getElementById(id),token=location.hash.slice(1);
 const post=(p,b)=>fetch(p,{method:'POST',headers:{'X-Token':token},body:JSON.stringify(b||{})});
@@ -70,7 +72,9 @@ const c=$('orb').getContext('2d');
  if(state=='listening'){const p=t*1.2%1;ring(B*(1.4+p),.7*(1-p),2)}
  requestAnimationFrame(draw)})();
 const keys=['anthropic','fastrouter','base','model','fish','voice'];
-async function settings(b){const s=await(await post('/settings',b)).json();keys.forEach(k=>$(k).value=s[k]);$('usefr').checked=s.usefr;$('code').textContent=s.code;return s}
+async function settings(b){const s=await(await post('/settings',b)).json();keys.forEach(k=>$(k).value=s[k]);$('usefr').checked=s.usefr;$('code').textContent=s.code;qr(s.code);return s}
+let qrFor='';function qr(c){if(!c||c==qrFor||!window.QRCode)return;qrFor=c;$('qr').innerHTML='';new QRCode($('qr'),{text:'jarvis://pair/'+c.replace(/[^0-9a-zA-Z]/g,''),width:160,height:160})}
+$('copycode').onclick=()=>{const c=$('code').textContent.replace(/[^0-9a-zA-Z]/g,'');navigator.clipboard.writeText(c).then(()=>add('Pairing code copied.'),()=>add('Select and copy the code by hand.'))}
 function show(on){$('set').style.display=on?'flex':'none';$('log').style.display=on?'none':''}
 $('gear').onclick=()=>show($('set').style.display!='flex');
 $('save').onclick=async()=>{const b={save:true,usefr:$('usefr').checked};keys.forEach(k=>b[k]=$(k).value);await settings(b);show(false)};

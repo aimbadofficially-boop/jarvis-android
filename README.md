@@ -93,3 +93,4 @@ Tap **Background mode** to keep Jarvis listening with the app closed or the scre
 - Location: Jarvis can say where you are (`where_am_i`), search Google Maps (`maps_search`), show directions (`maps_directions`), start navigation (`maps_navigate`) and share your location link (`share_location`, you choose the recipient). Allow Location when asked.
 - Several Gmail accounts: add extras in Settings (one per line, address then app password). Ask Jarvis to check "all" accounts or send from a particular one.
 - Settings has three AI choices: Anthropic, FastRouter (own key and model) and any other OpenAI-style key (Gemini, Groq, OpenRouter...). Pick which one Jarvis uses at the top.
+- Easier pairing: the PC app shows a QR code (and a Copy code button). Scan it with the phone camera, or use Menu, Pair with computer, then paste. Rule: every phone update is mirrored in pc/.
