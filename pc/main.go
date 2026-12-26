@@ -25,7 +25,13 @@ var page []byte
 type Config struct {
 	Anthropic, FastRouter, FrModel, FrBase, Fish, Voice, Token string
 	UseFr                                                      bool
-	Memory                                             []string
+	// Which AI to use: "anthropic", "fastrouter" or "other" (any OpenAI-style key; FastRouter, FrModel and FrBase above are the "other" slot).
+	Provider           string
+	FastKey, FastModel string
+	GeminiKey          string
+	GeminiVoiceOn      bool
+	GeminiVoiceName    string
+	Memory             []string
 }
 
 var (
@@ -287,6 +293,44 @@ func run(name string, in M) string {
 	return "Unknown tool."
 }
 
+const fastBase = "https://go.fastrouter.ai/api/v1"
+const fastDefaultModel = "openai/gpt-4o-mini"
+
+func provider(c Config) string {
+	if c.Provider != "" {
+		return c.Provider
+	}
+	if c.UseFr {
+		return "other"
+	}
+	return "anthropic"
+}
+
+// openaiTarget returns the address, key and model for the chosen OpenAI-style provider, or ok=false for Anthropic.
+func openaiTarget(c Config) (base, key, model string, ok bool) {
+	switch provider(c) {
+	case "fastrouter":
+		m := c.FastModel
+		if m == "" {
+			m = fastDefaultModel
+		}
+		return fastBase, c.FastKey, m, true
+	case "other":
+		return strings.TrimRight(orBase(c.FrBase), "/"), c.FastRouter, orModel(c.FrModel), true
+	}
+	return "", "", "", false
+}
+
+func geminiKey(c Config) string {
+	if c.GeminiKey != "" {
+		return c.GeminiKey
+	}
+	if provider(c) == "other" && strings.Contains(c.FrBase, "generativelanguage") {
+		return c.FastRouter
+	}
+	return ""
+}
+
 func orModel(v string) string {
 	if v == "" {
 		return defaultModel
@@ -341,7 +385,7 @@ func chat(user string) (string, error) {
 	cfgMu.Lock()
 	c := cfg
 	cfgMu.Unlock()
-	if (!c.UseFr && c.Anthropic == "") || (c.UseFr && c.FastRouter == "") {
+	if _, k, _, ok := openaiTarget(c); (!ok && c.Anthropic == "") || (ok && k == "") {
 		return "Add your API key in Settings first, boss.", nil
 	}
 	if len(msgs) > 30 {
@@ -357,20 +401,13 @@ func chat(user string) (string, error) {
 
 func loop(c Config) (string, error) {
 	for round := 0; round < 8; round++ {
-		if c.UseFr {
+		if base, key, model, ok := openaiTarget(c); ok {
 			ft := []M{}
 			for _, t := range tools {
 				ft = append(ft, M{"type": "function", "function": M{"name": t["name"], "description": t["description"], "parameters": t["input_schema"]}})
 			}
 			all := append([]any{M{"role": "system", "content": system()}}, msgs...)
-			base, model := strings.TrimRight(c.FrBase, "/"), c.FrModel
-			if base == "" {
-				base = defaultBase
-			}
-			if model == "" {
-				model = defaultModel
-			}
-			r, err := api(base+"/chat/completions", map[string]string{"Authorization": "Bearer " + c.FastRouter},
+			r, err := api(base+"/chat/completions", map[string]string{"Authorization": "Bearer " + key},
 				M{"model": model, "max_tokens": 1500, "tools": ft, "messages": all})
 			if err != nil {
 				return "", err
@@ -447,7 +484,19 @@ func loop(c Config) (string, error) {
 func speak(w http.ResponseWriter, text string) {
 	cfgMu.Lock()
 	key, voice := cfg.Fish, cfg.Voice
+	gkey, gname, gon := geminiKey(cfg), cfg.GeminiVoiceName, cfg.GeminiVoiceOn
 	cfgMu.Unlock()
+	if gon && gkey != "" {
+		wav, err := geminiSpeak(gkey, gname, text)
+		if err == nil {
+			w.Header().Set("Content-Type", "audio/wav")
+			w.Write(wav)
+			return
+		}
+		w.Header().Set("X-Voice-Error", err.Error())
+		w.WriteHeader(204)
+		return
+	}
 	if key == "" {
 		w.WriteHeader(204)
 		return
@@ -531,11 +580,17 @@ func main() {
 			defer cfgMu.Unlock()
 			if in["save"] == true {
 				cfg.Anthropic, cfg.FastRouter, cfg.FrModel, cfg.FrBase = s("anthropic"), s("fastrouter"), s("model"), s("base")
-				cfg.Fish, cfg.Voice, cfg.UseFr = s("fish"), s("voice"), in["usefr"] == true
+				cfg.Fish, cfg.Voice = s("fish"), s("voice")
+				cfg.Provider = s("provider")
+				cfg.UseFr = cfg.Provider == "other"
+				cfg.FastKey, cfg.FastModel = s("fastkey"), s("fastmodel")
+				cfg.GeminiKey, cfg.GeminiVoiceName, cfg.GeminiVoiceOn = s("geminikey"), s("geminivoice"), in["geminion"] == true
 				save()
 			}
 			json.NewEncoder(w).Encode(M{"anthropic": cfg.Anthropic, "fastrouter": cfg.FastRouter, "model": orModel(cfg.FrModel), "base": orBase(cfg.FrBase),
-				"fish": cfg.Fish, "voice": orDefault(cfg.Voice), "usefr": cfg.UseFr, "code": code})
+				"fish": cfg.Fish, "voice": orDefault(cfg.Voice), "usefr": cfg.UseFr, "code": code,
+				"provider": provider(cfg), "fastkey": cfg.FastKey, "fastmodel": cfg.FastModel,
+				"geminikey": cfg.GeminiKey, "geminion": cfg.GeminiVoiceOn, "geminivoice": cfg.GeminiVoiceName})
 		case "/findphone":
 			findPhone()
 			json.NewEncoder(w).Encode(M{"ok": true})

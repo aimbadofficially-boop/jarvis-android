@@ -94,3 +94,4 @@ Tap **Background mode** to keep Jarvis listening with the app closed or the scre
 - Several Gmail accounts: add extras in Settings (one per line, address then app password). Ask Jarvis to check "all" accounts or send from a particular one.
 - Settings has three AI choices: Anthropic, FastRouter (own key and model) and any other OpenAI-style key (Gemini, Groq, OpenRouter...). Pick which one Jarvis uses at the top.
 - Easier pairing: the PC app shows a QR code (and a Copy code button). Scan it with the phone camera, or use Menu, Pair with computer, then paste. Rule: every phone update is mirrored in pc/.
+- PC app now matches the phone: three AI choices (Anthropic, FastRouter, any other key) and optional Gemini voice.
