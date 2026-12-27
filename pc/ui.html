@@ -30,6 +30,7 @@ button{background:#1579a8;color:#fff;border:0;border-radius:8px;padding:9px 13px
 <label>Gmail address (optional)</label><input id="gmailuser">
 <label>Gmail app password (16 letters, not your normal password)</label><input id="gmailpass" type="password">
 <label>More Gmail accounts, one per line: address then app password</label><textarea id="gmailextra" rows="3" style="flex:none"></textarea>
+<label>Import memories and routines (a file from the phone's "Download memory & routines", or a backup)</label><input id="impfile" type="file" accept=".txt,.json,text/plain,application/json">
 <button id="save">Save</button>
 <p>Phone pairing code: <b id="code"></b> <button id="copycode">Copy code</button><br>Easiest: scan this QR code with the phone camera and tap the link. Or in the phone app, open Menu, Pair with computer, and paste the code. It works over the internet, so no Wi-Fi is needed.</p>
 <div id="qr" style="background:#fff;padding:8px;display:inline-block;border-radius:6px"></div>
@@ -94,6 +95,7 @@ $('copycode').onclick=()=>{const c=$('code').textContent.replace(/[^0-9a-zA-Z]/g
 function show(on){$('set').style.display=on?'flex':'none';$('log').style.display=on?'none':''}
 $('useg').onclick=()=>{$('base').value='https://generativelanguage.googleapis.com/v1beta/openai/';$('model').value='gemini-3.8-flash'};
 $('useq').onclick=()=>{$('base').value='https://api.groq.com/openai/v1';$('model').value='qwen/qwen3.8-27b'};
+$('impfile').onchange=async e=>{const f=e.target.files[0];if(!f)return;const t=await f.text();try{add((await(await post('/import',{text:t})).json()).reply)}catch(x){add('Import failed.')}e.target.value=''};
 $('stopgame').onclick=()=>{post('/stopgame');add('Stopping the game…')};
 $('gear').onclick=()=>show($('set').style.display!='flex');
 $('save').onclick=async()=>{const b={save:true,provider:provider(),geminion:$('geminion').checked};keys.forEach(k=>b[k]=$(k).value);await settings(b);show(false)};

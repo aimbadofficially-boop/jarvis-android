@@ -351,6 +351,100 @@ func pickAccounts(want string) ([]account, string) {
 	return out, ""
 }
 
+// importMemory adds memories and routines from a text file or JSON backup, keeping what is already there.
+func importMemory(text string) string {
+	var facts []string
+	routines := map[string]string{}
+	t := strings.TrimSpace(strings.TrimPrefix(text, "\ufeff"))
+	if strings.HasPrefix(t, "{") {
+		var o struct {
+			Memory   []string          `json:"memory"`
+			Routines map[string]string `json:"routines"`
+		}
+		if err := json.Unmarshal([]byte(t), &o); err != nil {
+			return "That file isn't valid."
+		}
+		facts, routines = o.Memory, o.Routines
+		if routines == nil {
+			routines = map[string]string{}
+		}
+	} else {
+		section := "memory"
+		for _, raw := range strings.Split(t, "\n") {
+			line := strings.TrimSpace(raw)
+			if line == "" {
+				continue
+			}
+			if strings.HasPrefix(line, "==") {
+				l := strings.ToLower(line)
+				switch {
+				case strings.Contains(l, "routine"):
+					section = "routines"
+				case strings.Contains(l, "memory"):
+					section = "memory"
+				default:
+					section = "skip"
+				}
+				continue
+			}
+			if strings.HasPrefix(line, "JARVIS ") || strings.HasPrefix(line, "(") {
+				continue
+			}
+			item := strings.TrimSpace(strings.TrimPrefix(strings.TrimPrefix(line, "-"), "•"))
+			if item == "" {
+				continue
+			}
+			switch section {
+			case "memory":
+				facts = append(facts, item)
+			case "routines":
+				if i := strings.Index(item, ":"); i > 0 {
+					routines[strings.TrimSpace(item[:i])] = strings.TrimSpace(item[i+1:])
+				}
+			}
+		}
+	}
+	cfgMu.Lock()
+	defer cfgMu.Unlock()
+	added, known := 0, 0
+	for _, f := range facts {
+		f = strings.TrimSpace(f)
+		if f == "" {
+			continue
+		}
+		dup := false
+		for _, m := range cfg.Memory {
+			if strings.EqualFold(m, f) {
+				dup = true
+			}
+		}
+		if dup {
+			known++
+			continue
+		}
+		cfg.Memory = append(cfg.Memory, f)
+		added++
+	}
+	if len(cfg.Memory) > 100 {
+		cfg.Memory = cfg.Memory[len(cfg.Memory)-100:]
+	}
+	rAdded := 0
+	if len(routines) > 0 && cfg.Routines == nil {
+		cfg.Routines = map[string]string{}
+	}
+	for n, s := range routines {
+		if strings.TrimSpace(n) != "" && strings.TrimSpace(s) != "" {
+			cfg.Routines[strings.TrimSpace(n)] = strings.TrimSpace(s)
+			rAdded++
+		}
+	}
+	if added == 0 && known == 0 && rAdded == 0 {
+		return "I didn't find any memories or routines in that file."
+	}
+	save()
+	return fmt.Sprintf("Added %d memories (%d were already there) and %d routines.", added, known, rAdded)
+}
+
 // ---------------------------------------------------------------- spending, routines, evening, blocker
 
 var extraMu sync.Mutex

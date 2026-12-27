@@ -85,6 +85,18 @@ class MainActivity : AppCompatActivity() {
             }
         }
     }
+    private val importMemory = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            try {
+                val text = contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }.orEmpty()
+                val r = Backup.importMemoryAndRoutines(this, text)
+                append("Jarvis: $r")
+                Toast.makeText(this, r, Toast.LENGTH_LONG).show()
+            } catch (e: Exception) {
+                Toast.makeText(this, "Couldn't import that file: ${e.message}", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
     private var photoQuestion = ""
 
     private val takePhoto = registerForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
@@ -413,6 +425,7 @@ class MainActivity : AppCompatActivity() {
             "Download memory & routines",
             "Check for updates",
             "Pair with computer",
+            "Import memory & routines",
         )
         AlertDialog.Builder(this)
             .setTitle("Menu")
@@ -432,6 +445,7 @@ class MainActivity : AppCompatActivity() {
                     11 -> exportReadable.launch("jarvis-memory-and-routines.txt")
                     12 -> checkUpdate(true)
                     13 -> showPairDialog()
+                    14 -> importMemory.launch(arrayOf("*/*"))
                 }
             }
             .show()

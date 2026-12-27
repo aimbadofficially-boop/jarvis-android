@@ -304,7 +304,7 @@ func run(name string, in M) string {
 }
 
 // Bump this on every PC release so a newer exe can replace an older one that is still running.
-const appVersion = 72
+const appVersion = 73
 
 func tokenReq(method, path string) (*http.Response, error) {
 	req, _ := http.NewRequest(method, "http://127.0.0.1:"+port+path, nil)
@@ -648,6 +648,8 @@ func main() {
 		case "/findphone":
 			findPhone()
 			json.NewEncoder(w).Encode(M{"ok": true})
+		case "/import":
+			json.NewEncoder(w).Encode(M{"reply": importMemory(clip(fmt.Sprint(in["text"]), 400000))})
 		case "/stopgame":
 			stopGame()
 			json.NewEncoder(w).Encode(M{"ok": true})
