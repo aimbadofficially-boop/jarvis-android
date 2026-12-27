@@ -17,6 +17,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
@@ -68,7 +69,12 @@ class Voice(private val ctx: Context) {
                         else FishAudio.speak(ctx, fishKey, voiceId, fishModel, s, i, language)
                     } }
                     for (c in clips) {
-                        play(c.await())
+                        // Don't make anyone wait for a slow online voice: after a few seconds use the phone's voice for that bit.
+                        val f = withTimeoutOrNull(if (played == 0) 3500L else 9000L) { c.await() }
+                        if (f != null) play(f) else {
+                            c.cancel()
+                            speakLocal(parts[played])
+                        }
                         played++
                     }
                 }
@@ -124,12 +130,18 @@ class Voice(private val ctx: Context) {
 
         private val worker = scope.launch {
             var failed = false
+            var anySpoken = false
             for ((text, clip) in queue) {
                 JarvisState.value = "speaking"
                 if (clip != null && !failed) {
                     try {
-                        play(clip.await())
-                        continue
+                        val f = withTimeoutOrNull(if (!anySpoken) 3500L else 9000L) { clip.await() }
+                        if (f != null) {
+                            play(f)
+                            anySpoken = true
+                            continue
+                        }
+                        clip.cancel()
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
@@ -138,6 +150,7 @@ class Voice(private val ctx: Context) {
                     }
                 }
                 speakLocal(text)
+                anySpoken = true
             }
         }
 

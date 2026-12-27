@@ -46,14 +46,16 @@ let state='ready',mode='';
 function set(x){state=x;$('state').textContent=x}
 function chunks(t){const raw=t.replace(/[*#`>]+/g,'').split(/(?<=[.!?])\s+/).filter(x=>x.trim());const out=[];let buf='';for(const x of raw){buf=buf?buf+' '+x:x;if(buf.length>=(out.length?45:12)){out.push(buf);buf=''}}if(buf){if(out.length)out[out.length-1]+=' '+buf;else out.push(buf)}return out.length>5?out.slice(0,4).concat(out.slice(4).join(' ')):out}
 let warned=false;
-async function playOne(t,p){await new Promise(done=>{
+let speakGen=0,curAudio=null;
+function stopSpeech(){speakGen++;try{speechSynthesis.cancel()}catch(e){}if(curAudio){try{curAudio.pause()}catch(e){}curAudio=null}}
+async function playOne(t,p0,first){const p=Promise.race([p0,new Promise(res=>setTimeout(()=>res({status:0,headers:{get:()=>'the online voice was slow'}}),first?3500:9000))]);await new Promise(done=>{
   const local=()=>{const u=new SpeechSynthesisUtterance(t);u.lang='en-GB';u.voice=speechSynthesis.getVoices().find(v=>v.lang=='en-GB')||null;u.onend=u.onerror=done;speechSynthesis.speak(u)};
-  p.then(r=>{if(r.status==200){const a=new Audio();r.blob().then(x=>{a.src=URL.createObjectURL(x);a.onended=done;a.play().catch(local)})}
+  p.then(r=>{if(r.status==200){const a=new Audio();curAudio=a;r.blob().then(x=>{a.src=URL.createObjectURL(x);a.onended=done;a.play().catch(local)})}
   else{if(!warned){warned=true;const why=r.headers.get('X-Voice-Error');add(why?'(The online voice failed: '+why+'. Using the Windows voice.)':'(Add a Fish Audio or Gemini key in Settings to hear the Jarvis voice.)')}local()}}).catch(local)})}
-async function say(t){set('speaking');const parts=chunks(t);const fetched=parts.map(x=>post('/speak',{text:x}));
- for(let i=0;i<parts.length;i++)await playOne(parts[i],fetched[i]);
- set(mode?'listening':'ready')}
-async function ask(){const t=$('text').value.trim();if(!t||state=='thinking')return;$('text').value='';add(t,true);set('thinking');
+async function say(t){stopSpeech();const my=speakGen;set('speaking');const parts=chunks(t);const fetched=parts.map(x=>post('/speak',{text:x}));
+ for(let i=0;i<parts.length&&my==speakGen;i++)await playOne(parts[i],fetched[i],i==0);
+ if(my==speakGen)set(mode?'listening':'ready')}
+async function ask(){const t=$('text').value.trim();if(!t||state=='thinking')return;$('text').value='';stopSpeech();add(t,true);set('thinking');
  let reply;try{reply=(await(await post('/chat',{text:t})).json()).reply}catch(e){reply='Jarvis is not running. Open the exe again.'}
  add(reply);await say(reply)}
 $('send').onclick=ask;$('text').onkeydown=e=>{if(e.key=='Enter')ask()};

@@ -101,3 +101,4 @@ Tap **Background mode** to keep Jarvis listening with the app closed or the scre
 - Voice is more live: the phone starts speaking the first sentence while the AI is still writing (streaming, turn off with pref live_speech); the PC voice plays the first sentence while the rest is prepared.
 - Import memories and routines: phone Menu, Import memory & routines (adds to what you have); PC Settings, Import. Works with the downloaded text file or a backup.
 - Music: play_music now asks for exact title, artist, kind and app, checks what actually started (now_playing) and retries with a search and tap if it's the wrong track. Spotify Free can't always choose a specific track; YouTube Music and YouTube can.
+- Voice never makes you wait on a slow online voice: after about 3 seconds that sentence is spoken with the phone/Windows voice instead. A new message on the PC cuts off the old speech.
