@@ -187,9 +187,30 @@ class Assistant(
         voice.geminiVoice = prefs.getString("gemini_voice_name", GeminiVoice.DEFAULT_VOICE).orEmpty()
     }
 
+    /** The reply that is already being spoken while it is written, if any. */
+    @Volatile
+    private var live: Voice.LiveSpeech? = null
+
     suspend fun speak(text: String) {
         if (quietOnce) { quietOnce = false; return }
         refreshVoice()
+        val l = live
+        if (l != null) {
+            live = null
+            if (l.spoke && l.reply == text) {
+                JarvisState.value = "speaking"
+                try {
+                    l.await()
+                } catch (e: CancellationException) {
+                    l.cancel()
+                    throw e
+                } finally {
+                    JarvisState.value = "idle"
+                }
+                return
+            }
+            l.cancel()
+        }
         voice.speak(text)
     }
 
@@ -244,13 +265,24 @@ class Assistant(
         val b = thinker() ?: throw Exception(configProblem() ?: "Jarvis isn't set up yet.")
         refreshVoice()
         JarvisState.value = "thinking"
+        val ls = if (prefs.getBoolean("live_speech", true) && !quietOnce) voice.startLive() else null
+        live = ls
+        Live.sink = if (ls != null) { d: String -> ls.push(d) } else null
         try {
-            return b.chat(msg, { name, args -> withContext(Dispatchers.Main) { runTool(name, args) } }, image)
+            val r = b.chat(msg, { name, args -> withContext(Dispatchers.Main) { runTool(name, args) } }, image)
+            ls?.let { it.reply = r; it.closeInput() }
+            return r
         } catch (e: CancellationException) {
+            ls?.cancel()
+            live = null
             throw e
         } catch (e: Exception) {
+            ls?.cancel()
+            live = null
             b.reset()
             throw e
+        } finally {
+            Live.sink = null
         }
     }
 

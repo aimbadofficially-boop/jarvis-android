@@ -60,7 +60,8 @@ class Brain(
             round++
             if (Abort.requested) return "Stopped, boss."
             pruneImages(messages)
-            val resp = withContext(Dispatchers.IO) { post() }
+            val sink = Live.sink
+            val resp = withContext(Dispatchers.IO) { if (sink != null) postStream(sink) else post() }
             val content = resp.getJSONArray("content")
             messages.put(JSONObject().put("role", "assistant").put("content", content))
             if (resp.optString("stop_reason") != "tool_use") {
@@ -115,6 +116,64 @@ class Brain(
         val copy = JSONArray(tools.toString())
         if (copy.length() > 0) copy.getJSONObject(copy.length() - 1).put("cache_control", JSONObject().put("type", "ephemeral"))
         return copy
+    }
+
+    /** Same request, but read as it is written so the first words can be spoken straight away. Returns the same shape as post(). */
+    private fun postStream(sink: (String) -> Unit): JSONObject {
+        val body = JSONObject()
+            .put("model", "claude-sonnet-5-5")
+            .put("max_tokens", 400)
+            .put("system", system())
+            .put("tools", cachedTools())
+            .put("messages", messages)
+            .put("stream", true)
+        val conn = URL("https://api.anthropic.com/v1/messages").openConnection() as HttpURLConnection
+        conn.requestMethod = "POST"
+        conn.connectTimeout = 15000
+        conn.readTimeout = 60000
+        conn.doOutput = true
+        conn.setRequestProperty("x-api-key", apiKey)
+        conn.setRequestProperty("anthropic-version", "2023-06-01")
+        conn.setRequestProperty("content-type", "application/json")
+        conn.outputStream.use { it.write(body.toString().toByteArray()) }
+        val code = conn.responseCode
+        if (code !in 200..299) {
+            val t = (conn.errorStream ?: conn.inputStream).bufferedReader().use { it.readText() }
+            throw Exception("API error $code: ${t.take(200)}")
+        }
+        val blocks = ArrayList<JSONObject>()
+        val partial = HashMap<Int, StringBuilder>()
+        var stop = ""
+        readSse(conn) { p ->
+            val j = try { JSONObject(p) } catch (e: Exception) { return@readSse true }
+            when (j.optString("type")) {
+                "content_block_start" -> {
+                    val i = j.getInt("index")
+                    val b = JSONObject(j.getJSONObject("content_block").toString())
+                    while (blocks.size <= i) blocks.add(JSONObject())
+                    if (b.optString("type") == "text") b.put("text", "")
+                    if (b.optString("type") == "tool_use") partial[i] = StringBuilder()
+                    blocks[i] = b
+                }
+                "content_block_delta" -> {
+                    val i = j.getInt("index")
+                    val d = j.getJSONObject("delta")
+                    when (d.optString("type")) {
+                        "text_delta" -> {
+                            val t = d.optString("text")
+                            blocks[i].put("text", blocks[i].optString("text") + t)
+                            if (t.isNotEmpty()) sink(t)
+                        }
+                        "input_json_delta" -> partial[i]?.append(d.optString("partial_json"))
+                    }
+                }
+                "message_delta" -> j.optJSONObject("delta")?.let { if (!it.isNull("stop_reason")) stop = it.optString("stop_reason") }
+                "error" -> throw Exception("API error: " + (j.optJSONObject("error")?.optString("message") ?: "").take(200))
+            }
+            true
+        }
+        for ((i, sb) in partial) blocks[i].put("input", if (sb.isBlank()) JSONObject() else JSONObject(sb.toString()))
+        return JSONObject().put("content", JSONArray(blocks)).put("stop_reason", stop)
     }
 
     private fun post(): JSONObject {
@@ -226,7 +285,8 @@ class OpenAiBrain(
             round++
             if (Abort.requested) return "Stopped, boss."
             pruneImages(messages)
-            val resp = withContext(Dispatchers.IO) { post() }
+            val sink = Live.sink
+            val resp = withContext(Dispatchers.IO) { if (sink != null) postStream(sink) else post() }
             val msg = resp.getJSONArray("choices").getJSONObject(0).getJSONObject("message")
             messages.put(msg)
             val calls = msg.optJSONArray("tool_calls")
@@ -272,6 +332,78 @@ class OpenAiBrain(
         return "I got a bit carried away there, boss. Try that again?"
     }
 
+    /** Same request, read as it is written so the first words can be spoken straight away. Returns the same shape as post(). */
+    private fun postStream(sink: (String) -> Unit): JSONObject {
+        val body = JSONObject()
+            .put("model", model)
+            .put("max_tokens", 1500)
+            .put("tools", tools)
+            .put("messages", messages)
+            .put("stream", true)
+        val conn = URL(base.trimEnd('/') + "/chat/completions").openConnection() as HttpURLConnection
+        conn.requestMethod = "POST"
+        conn.connectTimeout = 15000
+        conn.readTimeout = 60000
+        conn.doOutput = true
+        conn.setRequestProperty("Authorization", "Bearer $apiKey")
+        conn.setRequestProperty("content-type", "application/json")
+        conn.outputStream.use { it.write(body.toString().toByteArray()) }
+        val code = conn.responseCode
+        if (code !in 200..299) {
+            val t = (conn.errorStream ?: conn.inputStream).bufferedReader().use { it.readText() }
+            throw Exception("AI provider error $code: ${t.take(200)}")
+        }
+        val content = StringBuilder()
+        val ids = ArrayList<String>()
+        val names = ArrayList<String>()
+        val args = ArrayList<StringBuilder>()
+        val extras = ArrayList<JSONObject?>()
+        readSse(conn) { p ->
+            if (p == "[DONE]") return@readSse false
+            val j = try { JSONObject(p) } catch (e: Exception) { return@readSse true }
+            if (j.has("error")) throw Exception("AI provider: ${j.optJSONObject("error")?.optString("message").orEmpty().take(200)}")
+            val delta = j.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("delta") ?: return@readSse true
+            if (!delta.isNull("content")) {
+                val t = delta.optString("content")
+                if (t.isNotEmpty()) {
+                    content.append(t)
+                    sink(t)
+                }
+            }
+            val tcs = delta.optJSONArray("tool_calls")
+            if (tcs != null) for (k in 0 until tcs.length()) {
+                val tc = tcs.getJSONObject(k)
+                val id = if (tc.isNull("id")) "" else tc.optString("id")
+                val fn = tc.optJSONObject("function")
+                val hasName = fn != null && !fn.isNull("name") && fn.optString("name").isNotEmpty()
+                var slot = if (!tc.isNull("index")) tc.optInt("index", -1) else -1
+                if (slot < 0) slot = if (id.isNotEmpty() || hasName || ids.isEmpty()) ids.size else ids.size - 1
+                while (ids.size <= slot) { ids.add(""); names.add(""); args.add(StringBuilder()); extras.add(null) }
+                if (id.isNotEmpty()) ids[slot] = id
+                if (fn != null) {
+                    if (hasName) names[slot] = fn.optString("name")
+                    if (!fn.isNull("arguments")) args[slot].append(fn.optString("arguments"))
+                }
+                tc.optJSONObject("extra_content")?.let { extras[slot] = it }
+            }
+            true
+        }
+        val msg = JSONObject().put("role", "assistant")
+        msg.put("content", if (content.isEmpty()) JSONObject.NULL else content.toString())
+        val calls = JSONArray()
+        for (i in ids.indices) {
+            if (names[i].isEmpty()) continue
+            val call = JSONObject()
+                .put("id", ids[i].ifEmpty { "call_$i" })
+                .put("type", "function")
+                .put("function", JSONObject().put("name", names[i]).put("arguments", args[i].toString().ifBlank { "{}" }))
+            extras[i]?.let { call.put("extra_content", it) }
+            calls.put(call)
+        }
+        if (calls.length() > 0) msg.put("tool_calls", calls)
+        return JSONObject().put("choices", JSONArray().put(JSONObject().put("message", msg)))
+    }
+
     private fun post(): JSONObject {
         val body = JSONObject()
             .put("model", model)
@@ -293,6 +425,25 @@ class OpenAiBrain(
         val json = JSONObject(text)
         if (json.has("error")) throw Exception("AI provider: ${json.optJSONObject("error")?.optString("message").orEmpty().take(200)}")
         return json
+    }
+}
+
+/** While a reply is being thought up, text arrives here as it is written so Jarvis can start talking at once. */
+object Live {
+    @Volatile
+    var sink: ((String) -> Unit)? = null
+}
+
+/** Reads a server-sent-events body, handing each data line to onData until it returns false or the stream ends. */
+internal fun readSse(conn: HttpURLConnection, onData: (String) -> Boolean) {
+    conn.inputStream.bufferedReader().use { r ->
+        while (true) {
+            val line = r.readLine() ?: break
+            if (!line.startsWith("data:")) continue
+            val p = line.removePrefix("data:").trim()
+            if (p.isEmpty()) continue
+            if (!onData(p)) break
+        }
     }
 }
 

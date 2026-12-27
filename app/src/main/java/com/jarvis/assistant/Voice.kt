@@ -6,6 +6,12 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -82,7 +88,118 @@ class Voice(private val ctx: Context) {
         speakLocal(text)
     }
 
+    @Volatile
+    private var liveSpeech: LiveSpeech? = null
+
+    fun startLive(): LiveSpeech {
+        liveSpeech?.cancel()
+        return LiveSpeech().also { liveSpeech = it }
+    }
+
+    private fun reportVoiceError(e: Exception) {
+        val why = e.message.orEmpty().take(140)
+        if (why != lastShownError) {
+            lastShownError = why
+            Transcript.add(ctx, "Jarvis: (The online voice failed: $why I'll use the phone's voice.)")
+        }
+    }
+
+    /**
+     * Speaks a reply while it is still being written: each sentence is turned into audio the moment it is
+     * complete, and the next ones are prepared while the current one plays.
+     */
+    inner class LiveSpeech {
+        private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        private val queue = Channel<Pair<String, Deferred<File>?>>(Channel.UNLIMITED)
+        private val buf = StringBuilder()
+        private var first = true
+        private var index = 1000
+        private val online = (geminiKey.isNotBlank() || fishKey.isNotBlank()) && Net.online(ctx)
+
+        @Volatile
+        var spoke = false
+
+        @Volatile
+        var reply: String? = null
+
+        private val worker = scope.launch {
+            var failed = false
+            for ((text, clip) in queue) {
+                JarvisState.value = "speaking"
+                if (clip != null && !failed) {
+                    try {
+                        play(clip.await())
+                        continue
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        failed = true
+                        reportVoiceError(e)
+                    }
+                }
+                speakLocal(text)
+            }
+        }
+
+        init {
+            worker.invokeOnCompletion { scope.cancel() }
+        }
+
+        /** Where the next spoken chunk ends in the text so far, or -1 if it isn't ready yet. */
+        private fun cut(): Int {
+            val s = buf
+            for (i in 0 until s.length - 1) {
+                val c = s[i]
+                if (!s[i + 1].isWhitespace()) continue
+                val sentence = c == '.' || c == '!' || c == '?'
+                val clause = first && (c == ',' || c == ';' || c == ':')
+                if (sentence && i + 1 >= (if (first) 12 else 45)) return i + 1
+                if (clause && i + 1 >= 24) return i + 1
+            }
+            return -1
+        }
+
+        fun push(delta: String) {
+            buf.append(delta)
+            while (true) {
+                val at = cut()
+                if (at < 0) break
+                emit(buf.substring(0, at))
+                buf.delete(0, at)
+            }
+        }
+
+        private fun emit(raw: String) {
+            val t = raw.replace(Regex("[*#`>]+"), "").replace(Regex("\\s+"), " ").trim()
+            if (t.isBlank()) return
+            spoke = true
+            first = false
+            val i = index++
+            val clip = if (online) scope.async(Dispatchers.IO) {
+                if (geminiKey.isNotBlank()) GeminiVoice.speak(ctx, geminiKey, "", geminiVoice, t, i)
+                else FishAudio.speak(ctx, fishKey, voiceId, fishModel, t, i, language)
+            } else null
+            queue.trySend(Pair(t, clip))
+        }
+
+        /** The text is complete: say whatever is left. */
+        fun closeInput() {
+            if (buf.isNotBlank()) emit(buf.toString())
+            buf.setLength(0)
+            queue.close()
+        }
+
+        suspend fun await() = worker.join()
+
+        fun cancel() {
+            queue.close()
+            scope.cancel()
+        }
+    }
+
     fun stop() {
+        liveSpeech?.cancel()
+        liveSpeech = null
         try { tts?.stop() } catch (e: Exception) {}
         try { player?.release() } catch (e: Exception) {}
         player = null

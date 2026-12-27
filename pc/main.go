@@ -304,7 +304,7 @@ func run(name string, in M) string {
 }
 
 // Bump this on every PC release so a newer exe can replace an older one that is still running.
-const appVersion = 71
+const appVersion = 72
 
 func tokenReq(method, path string) (*http.Response, error) {
 	req, _ := http.NewRequest(method, "http://127.0.0.1:"+port+path, nil)

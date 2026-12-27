@@ -43,11 +43,14 @@ const post=(p,b)=>fetch(p,{method:'POST',headers:{'X-Token':token},body:JSON.str
 function add(t,me){const d=document.createElement('div');d.textContent=t;if(me)d.className='me';$('log').append(d);$('log').scrollTop=1e9}
 let state='ready',mode='';
 function set(x){state=x;$('state').textContent=x}
-async function say(t){set('speaking');const r=await post('/speak',{text:t});
- await new Promise(done=>{
+function chunks(t){const raw=t.replace(/[*#`>]+/g,'').split(/(?<=[.!?])\s+/).filter(x=>x.trim());const out=[];let buf='';for(const x of raw){buf=buf?buf+' '+x:x;if(buf.length>=(out.length?45:12)){out.push(buf);buf=''}}if(buf){if(out.length)out[out.length-1]+=' '+buf;else out.push(buf)}return out.length>5?out.slice(0,4).concat(out.slice(4).join(' ')):out}
+let warned=false;
+async function playOne(t,p){await new Promise(done=>{
   const local=()=>{const u=new SpeechSynthesisUtterance(t);u.lang='en-GB';u.voice=speechSynthesis.getVoices().find(v=>v.lang=='en-GB')||null;u.onend=u.onerror=done;speechSynthesis.speak(u)};
-  if(r.status==200){const a=new Audio();r.blob().then(x=>{a.src=URL.createObjectURL(x);a.onended=done;a.play().catch(local)})}
-  else{const why=r.headers.get('X-Voice-Error');if(why)add('(Fish Audio voice failed: '+why+'. Using the Windows voice.)');else add('(Add your Fish Audio key in Settings to hear the Jarvis voice.)');local()}});
+  p.then(r=>{if(r.status==200){const a=new Audio();r.blob().then(x=>{a.src=URL.createObjectURL(x);a.onended=done;a.play().catch(local)})}
+  else{if(!warned){warned=true;const why=r.headers.get('X-Voice-Error');add(why?'(The online voice failed: '+why+'. Using the Windows voice.)':'(Add a Fish Audio or Gemini key in Settings to hear the Jarvis voice.)')}local()}}).catch(local)})}
+async function say(t){set('speaking');const parts=chunks(t);const fetched=parts.map(x=>post('/speak',{text:x}));
+ for(let i=0;i<parts.length;i++)await playOne(parts[i],fetched[i]);
  set(mode?'listening':'ready')}
 async function ask(){const t=$('text').value.trim();if(!t||state=='thinking')return;$('text').value='';add(t,true);set('thinking');
  let reply;try{reply=(await(await post('/chat',{text:t})).json()).reply}catch(e){reply='Jarvis is not running. Open the exe again.'}
