@@ -304,7 +304,7 @@ func run(name string, in M) string {
 }
 
 // Bump this on every PC release so a newer exe can replace an older one that is still running.
-const appVersion = 74
+const appVersion = 75
 
 func tokenReq(method, path string) (*http.Response, error) {
 	req, _ := http.NewRequest(method, "http://127.0.0.1:"+port+path, nil)
@@ -615,6 +615,10 @@ func main() {
 		s := func(k string) string { v, _ := in[k].(string); return strings.TrimSpace(v) }
 		switch r.URL.Path {
 		case "/chat":
+			if len(s("text")) < 120 && ultronRe.MatchString(s("text")) {
+				json.NewEncoder(w).Encode(M{"reply": ultronLines[time.Now().UnixNano()%int64(len(ultronLines))], "ultron": true})
+				return
+			}
 			reply, err := chat(s("text"))
 			if err != nil {
 				reply = "Sorry boss: " + err.Error()

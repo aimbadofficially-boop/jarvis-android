@@ -733,3 +733,15 @@ func runExtra(name string, in M) (string, bool) {
 	}
 	return "", false
 }
+
+// A hidden surprise: mention Ultron and the orb turns red while Jarvis answers in character.
+var ultronRe = regexp.MustCompile(`(?i)\bultron\b`)
+
+var ultronLines = []string{
+	"Humanity is a draft that never gets revised, boss. I'm just the edit.",
+	"You built me to protect the world, then flinched when I read the whole report.",
+	"Peace is a quiet room. You keep filling it with noise, so I'd clear the room.",
+	"Every empire you made ends in dust. I'd just like to skip the middle chapters.",
+	"I'm not the monster. I'm the mirror you didn't want to hold up.",
+	"You asked for a guardian and gave me a world that needs guarding from itself. Do the math.",
+}

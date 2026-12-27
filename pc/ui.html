@@ -56,7 +56,7 @@ async function say(t){stopSpeech();const my=speakGen;set('speaking');const parts
  for(let i=0;i<parts.length&&my==speakGen;i++)await playOne(parts[i],fetched[i],i==0);
  if(my==speakGen)set(mode?'listening':'ready')}
 async function ask(){const t=$('text').value.trim();if(!t||state=='thinking')return;$('text').value='';stopSpeech();add(t,true);set('thinking');
- let reply;try{reply=(await(await post('/chat',{text:t})).json()).reply}catch(e){reply='Jarvis is not running. Open the exe again.'}
+ let reply;try{const j=await(await post('/chat',{text:t})).json();reply=j.reply;if(j.ultron)redUntil=performance.now()+14000}catch(e){reply='Jarvis is not running. Open the exe again.'}
  add(reply);await say(reply)}
 $('send').onclick=ask;$('text').onkeydown=e=>{if(e.key=='Enter')ask()};
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;let rec=null,awake=0;
@@ -78,13 +78,13 @@ function pick(m){mode=mode==m?'':m;clapOn=mode=='clap';if(rec)rec.abort();
  if(clapOn)claps();else if(mode)setTimeout(hear,300);else set('ready')}
 ['hands','wake','clap'].forEach(k=>$(k).onclick=()=>pick(k));
 $('mic').onclick=hear;
-const c=$('orb').getContext('2d');
+let redUntil=0;const c=$('orb').getContext('2d');
 (function draw(){const t=performance.now()/1000,x=120,y=100,B=42;
  const amp=state=='listening'?.05+.05*Math.sin(t*5):state=='speaking'?.16*Math.abs(Math.sin(t*9)*Math.sin(t*3.1)):.02+.02*Math.sin(t*1.5),r=B*(1+amp);
  c.clearRect(0,0,240,200);
  const g=(R,stops)=>{const q=c.createRadialGradient(x,y,0,x,y,R);stops.forEach(s=>q.addColorStop(...s));c.fillStyle=q;c.beginPath();c.arc(x,y,R,0,7);c.fill()};
- g(r*2.3,[[0,'#25d0ff77'],[1,'#25d0ff00']]);g(r,[[0,'#e6fbff'],[.55,'#25d0ff'],[1,'#0a5c80']]);
- const ring=(R,a,w,f=0,to=7)=>{c.strokeStyle=`rgba(37,208,255,${a})`;c.lineWidth=w;c.beginPath();c.arc(x,y,R,f,to);c.stroke()};
+ const RD=performance.now()<redUntil,RGB=RD?'255,42,42':'37,208,255';g(r*2.3,RD?[[0,'#ff2a2a77'],[1,'#ff2a2a00']]:[[0,'#25d0ff77'],[1,'#25d0ff00']]);g(r,RD?[[0,'#ffe6e6'],[.55,'#ff2a2a'],[1,'#700000']]:[[0,'#e6fbff'],[.55,'#25d0ff'],[1,'#0a5c80']]);
+ const ring=(R,a,w,f=0,to=7)=>{c.strokeStyle=`rgba(${RGB},${a})`;c.lineWidth=w;c.beginPath();c.arc(x,y,R,f,to);c.stroke()};
  ring(B*1.45,.6,2);ring(B*1.8,.27,2);
  if(state=='thinking')for(let k=0;k<3;k++){const f=t*3.5+k*2.09;ring(B*1.45,.9,4,f,f+.96)}
  if(state=='listening'){const p=t*1.2%1;ring(B*(1.4+p),.7*(1-p),2)}

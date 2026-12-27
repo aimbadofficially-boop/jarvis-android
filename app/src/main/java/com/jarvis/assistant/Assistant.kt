@@ -238,6 +238,7 @@ class Assistant(
     }
 
     suspend fun ask(text: String, image: String? = null): String {
+        if (image == null && text.length < 120 && Regex("\\bultron\\b", RegexOption.IGNORE_CASE).containsMatchIn(text)) return JarvisState.ultron()
         Regex("pair (?:with )?(?:my |the )?(?:computer|pc|laptop)(.*)", RegexOption.IGNORE_CASE).find(text)?.let { m ->
             val code = spokenCode(m.groupValues[1])
             if (code != null) return withContext(Dispatchers.IO) {

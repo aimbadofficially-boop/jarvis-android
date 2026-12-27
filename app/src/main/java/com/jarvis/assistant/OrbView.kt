@@ -34,10 +34,12 @@ class OrbView(ctx: Context) : View(ctx) {
             else -> 0.04f * (0.5f + 0.5f * sin(t * 1.5f))
         }
         val r = base * (1f + amp)
-        glow.shader = RadialGradient(cx, cy, r * 2.4f, intArrayOf(0x7725D0FF, 0x0025D0FF), null, Shader.TileMode.CLAMP)
+        val red = JarvisState.red()
+        ring.color = if (red) 0xFFFF2A2A.toInt() else 0xFF25D0FF.toInt()
+        glow.shader = RadialGradient(cx, cy, r * 2.4f, if (red) intArrayOf(0x77FF2A2A, 0x00FF2A2A) else intArrayOf(0x7725D0FF, 0x0025D0FF), null, Shader.TileMode.CLAMP)
         c.drawCircle(cx, cy, r * 2.4f, glow)
         core.shader = RadialGradient(
-            cx, cy, r, intArrayOf(0xFFE6FBFF.toInt(), 0xFF25D0FF.toInt(), 0xFF0A5C80.toInt()),
+            cx, cy, r, if (red) intArrayOf(0xFFFFE6E6.toInt(), 0xFFFF2A2A.toInt(), 0xFF700000.toInt()) else intArrayOf(0xFFE6FBFF.toInt(), 0xFF25D0FF.toInt(), 0xFF0A5C80.toInt()),
             floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP
         )
         c.drawCircle(cx, cy, r, core)
