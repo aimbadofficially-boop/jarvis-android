@@ -88,13 +88,12 @@ Tap **Background mode** to keep Jarvis listening with the app closed or the scre
 - **Widget.** Talk button, torch and quiet buttons, and your next reminders.
 - Menu, Download memory & routines saves a readable text file (memory, routines and spending).
 
-## Gemini and Maps
-- Free AI: in Settings tap "Use Gemini (free)" and paste a key from aistudio.google.com. Tick "Use Gemini for the Jarvis voice" to also use Gemini for speaking and for understanding speech (falls back to the phone voice if it fails).
+## Maps and more
 - Location: Jarvis can say where you are (`where_am_i`), search Google Maps (`maps_search`), show directions (`maps_directions`), start navigation (`maps_navigate`) and share your location link (`share_location`, you choose the recipient). Allow Location when asked.
 - Several Gmail accounts: add extras in Settings (one per line, address then app password). Ask Jarvis to check "all" accounts or send from a particular one.
-- Settings has three AI choices: Anthropic, FastRouter (own key and model) and any other OpenAI-style key (Gemini, Groq, OpenRouter...). Pick which one Jarvis uses at the top.
+- Settings has three AI choices: Anthropic, FastRouter (own key and model) and any other OpenAI-style key (Groq, OpenRouter, Mistral...). Pick which one Jarvis uses at the top.
 - Easier pairing: the PC app shows a QR code (and a Copy code button). Scan it with the phone camera, or use Menu, Pair with computer, then paste. Rule: every phone update is mirrored in pc/.
-- PC app now matches the phone: three AI choices (Anthropic, FastRouter, any other key) and optional Gemini voice.
+- PC app now matches the phone: three AI choices (Anthropic, FastRouter, any other key).
 - PC app also has Gmail (several accounts), spending, saved routines, evening summary, program blocker and Google Maps links.
 - PC: opening a newer Jarvis.exe now closes an older one that is still running in the background and takes over.
 - PC: Jarvis can play games: say 'play <game> for 10 minutes, do X'. It sees the screen and uses mouse and keyboard, with a Stop game button and a mouse-to-top-left-corner emergency stop. Don't use it in games with anti-cheat.

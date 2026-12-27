@@ -252,7 +252,7 @@ class JarvisService : Service() {
 
     private suspend fun transcribe(pcm: ShortArray): String? {
         if (!Stt.available(prefs)) {
-            log("Jarvis: Voice lock needs a Fish Audio key or Gemini voice switched on in Settings.")
+            log("Jarvis: Voice lock needs a Fish Audio key in Settings.")
             return null
         }
         return try {

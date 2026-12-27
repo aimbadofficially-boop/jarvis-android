@@ -35,8 +35,6 @@ class Voice(private val ctx: Context) {
     var fishKey = ""
     var voiceId = ""
     var fishModel = ""
-    var geminiKey = ""
-    var geminiVoice = ""
     private var lastShownError = ""
 
     /** A language tag such as "es" for the phone's own voice; null means British English. */
@@ -59,14 +57,13 @@ class Voice(private val ctx: Context) {
 
     private suspend fun speakInner(text: String) {
         if (text.isBlank()) return
-        if ((geminiKey.isNotBlank() || fishKey.isNotBlank()) && Net.online(ctx)) {
+        if (fishKey.isNotBlank() && Net.online(ctx)) {
             val parts = splitSentences(text)
             var played = 0
             try {
                 coroutineScope {
                     val clips = parts.mapIndexed { i, s -> async(Dispatchers.IO) {
-                        if (geminiKey.isNotBlank()) GeminiVoice.speak(ctx, geminiKey, "", geminiVoice, s, i)
-                        else FishAudio.speak(ctx, fishKey, voiceId, fishModel, s, i, language)
+                        FishAudio.speak(ctx, fishKey, voiceId, fishModel, s, i, language)
                     } }
                     for (c in clips) {
                         // Don't make anyone wait for a slow online voice: after a few seconds use the phone's voice for that bit.
@@ -120,7 +117,7 @@ class Voice(private val ctx: Context) {
         private val buf = StringBuilder()
         private var first = true
         private var index = 1000
-        private val online = (geminiKey.isNotBlank() || fishKey.isNotBlank()) && Net.online(ctx)
+        private val online = fishKey.isNotBlank() && Net.online(ctx)
 
         @Volatile
         var spoke = false
@@ -189,8 +186,7 @@ class Voice(private val ctx: Context) {
             first = false
             val i = index++
             val clip = if (online) scope.async(Dispatchers.IO) {
-                if (geminiKey.isNotBlank()) GeminiVoice.speak(ctx, geminiKey, "", geminiVoice, t, i)
-                else FishAudio.speak(ctx, fishKey, voiceId, fishModel, t, i, language)
+                FishAudio.speak(ctx, fishKey, voiceId, fishModel, t, i, language)
             } else null
             queue.trySend(Pair(t, clip))
         }

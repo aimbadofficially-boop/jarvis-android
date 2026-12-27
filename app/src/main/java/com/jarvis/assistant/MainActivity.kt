@@ -114,10 +114,10 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Quiet.release(this)
-        if (!prefs.getBoolean("provider_v3", false)) {
-            // Move people still on the old Groq default over to Gemini.
-            if (prefs.getString("fr_base", "").orEmpty().contains("groq")) prefs.edit().remove("fr_base").remove("fr_model").remove("fastrouter").apply()
-            prefs.edit().putBoolean("provider_v3", true).apply()
+        if (!prefs.getBoolean("provider_v4", false)) {
+            // Gemini support is gone: forget a saved Gemini address, key and model so the defaults are used.
+            if (prefs.getString("fr_base", "").orEmpty().contains("generativelanguage")) prefs.edit().remove("fr_base").remove("fr_model").remove("fastrouter").apply()
+            prefs.edit().remove("gemini_key").remove("gemini_voice").remove("gemini_voice_name").putBoolean("provider_v4", true).apply()
         }
         if (!prefs.getBoolean("provider_v2", false)) {
             // FastRouter is gone: forget its key and model so the old key isn't sent to a new provider.
@@ -471,7 +471,7 @@ class MainActivity : AppCompatActivity() {
         val choice = RadioGroup(this)
         val rbAnthropic = RadioButton(this).apply { text = "Anthropic (Claude)"; id = View.generateViewId() }
         val rbFast = RadioButton(this).apply { text = "FastRouter"; id = View.generateViewId() }
-        val rbOther = RadioButton(this).apply { text = "Any other API key (Gemini, Groq, OpenRouter...)"; id = View.generateViewId() }
+        val rbOther = RadioButton(this).apply { text = "Any other API key (Groq, OpenRouter, Mistral...)"; id = View.generateViewId() }
         choice.addView(rbAnthropic); choice.addView(rbFast); choice.addView(rbOther)
         choice.check(when (cur) { "fastrouter" -> rbFast.id; "other" -> rbOther.id; else -> rbAnthropic.id })
         box.addView(choice)
@@ -494,18 +494,9 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         })
-        val frKey = field("3. Any other API key (Gemini key from aistudio.google.com is free)", "fastrouter", true)
+        val frKey = field("3. Any other API key (a free Groq key from console.groq.com works)", "fastrouter", true)
         val frBase = field("Provider address", "fr_base", false, Provider.DEFAULT_BASE)
         val frModel = field("Provider model (type one, or use the button below)", "fr_model", false, Provider.DEFAULT_MODEL)
-        box.addView(Button(this).apply {
-            text = "Use Gemini (free)"
-            isAllCaps = false
-            setOnClickListener {
-                frBase.setText(GeminiVoice.CHAT_BASE)
-                frModel.setText(GeminiVoice.CHAT_MODEL)
-                Toast.makeText(this@MainActivity, "Get a free key at aistudio.google.com, paste it above, then tick the box below.", Toast.LENGTH_LONG).show()
-            }
-        })
         box.addView(Button(this).apply {
             text = "Use Groq (free, renews daily)"
             isAllCaps = false
@@ -548,13 +539,6 @@ class MainActivity : AppCompatActivity() {
             }
         }
         box.addView(pick)
-        val geminiKeyField = field("Gemini API key for voice (optional; leave blank to reuse the provider key above when it is Gemini)", "gemini_key", true)
-        val geminiVoiceOn = CheckBox(this).apply {
-            text = "Use Gemini for the Jarvis voice and for understanding speech"
-            isChecked = prefs.getBoolean("gemini_voice", false)
-        }
-        box.addView(geminiVoiceOn)
-        val geminiVoiceName = field("Gemini voice name (Charon, Puck, Kore, Orus, Fenrir...)", "gemini_voice_name", false, GeminiVoice.DEFAULT_VOICE)
         val fishKey = field("Fish Audio API key (optional, for the Jarvis voice and voice recognition)", "fish", true)
         val voiceId = field("Fish voice ID", "fish_voice", false, FishAudio.DEFAULT_VOICE)
         val fishModel = field("Fish model (s3-pro-free is the free one)", "fish_model", false, FishAudio.DEFAULT_MODEL)
@@ -632,9 +616,6 @@ class MainActivity : AppCompatActivity() {
                     .putString("provider", when (choice.checkedRadioButtonId) { rbFast.id -> "fastrouter"; rbOther.id -> "other"; else -> "anthropic" })
                     .putString("frouter_key", fastKey.text.toString().trim())
                     .putString("frouter_model", fastModel.text.toString().trim().ifEmpty { Provider.FASTROUTER_MODEL })
-                    .putString("gemini_key", geminiKeyField.text.toString().trim())
-                    .putBoolean("gemini_voice", geminiVoiceOn.isChecked)
-                    .putString("gemini_voice_name", geminiVoiceName.text.toString().trim().ifEmpty { GeminiVoice.DEFAULT_VOICE })
                     .putString("fish", fishKey.text.toString().trim())
                     .putString("fish_voice", voiceId.text.toString().trim().ifEmpty { FishAudio.DEFAULT_VOICE })
                     .putString("fish_model", fishModel.text.toString().trim().ifEmpty { FishAudio.DEFAULT_MODEL })

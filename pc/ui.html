@@ -14,17 +14,14 @@ button{background:#1579a8;color:#fff;border:0;border-radius:8px;padding:9px 13px
 <label>Which AI should Jarvis use?</label>
 <label><input type="radio" name="prov" value="anthropic" style="flex:none"> Anthropic (Claude)</label>
 <label><input type="radio" name="prov" value="fastrouter" style="flex:none"> FastRouter</label>
-<label><input type="radio" name="prov" value="other" style="flex:none"> Any other API key (Gemini, Groq, OpenRouter...)</label>
+<label><input type="radio" name="prov" value="other" style="flex:none"> Any other API key (Groq, OpenRouter, Mistral...)</label>
 <label>1. Anthropic API key</label><input id="anthropic" type="password">
 <label>2. FastRouter API key</label><input id="fastkey" type="password">
 <label>FastRouter model (for example openai/gpt-4o-mini)</label><input id="fastmodel">
-<label>3. Any other API key (a free Gemini key from aistudio.google.com works)</label><input id="fastrouter" type="password">
+<label>3. Any other API key (a free Groq key from console.groq.com works)</label><input id="fastrouter" type="password">
 <label>Address for that key</label><input id="base">
 <label>Model for that key</label><input id="model">
-<button id="useg" type="button">Use Gemini (free)</button> <button id="useq" type="button">Use Groq (free)</button>
-<label><input id="geminion" type="checkbox" style="flex:none"> Use Gemini for the Jarvis voice</label>
-<label>Gemini key for voice (blank = reuse key 3 when it is Gemini)</label><input id="geminikey" type="password">
-<label>Gemini voice name (Charon, Puck, Kore, Orus, Fenrir...)</label><input id="geminivoice">
+<button id="useq" type="button">Use Groq (free)</button>
 <label>Fish Audio key (optional voice)</label><input id="fish" type="password">
 <label>Fish voice id (same as the app)</label><input id="voice">
 <label>Gmail address (optional)</label><input id="gmailuser">
@@ -51,7 +48,7 @@ function stopSpeech(){speakGen++;try{speechSynthesis.cancel()}catch(e){}if(curAu
 async function playOne(t,p0,first){const p=Promise.race([p0,new Promise(res=>setTimeout(()=>res({status:0,headers:{get:()=>'the online voice was slow'}}),first?3500:9000))]);await new Promise(done=>{
   const local=()=>{const u=new SpeechSynthesisUtterance(t);u.lang='en-GB';u.voice=speechSynthesis.getVoices().find(v=>v.lang=='en-GB')||null;u.onend=u.onerror=done;speechSynthesis.speak(u)};
   p.then(r=>{if(r.status==200){const a=new Audio();curAudio=a;r.blob().then(x=>{a.src=URL.createObjectURL(x);a.onended=done;a.play().catch(local)})}
-  else{if(!warned){warned=true;const why=r.headers.get('X-Voice-Error');add(why?'(The online voice failed: '+why+'. Using the Windows voice.)':'(Add a Fish Audio or Gemini key in Settings to hear the Jarvis voice.)')}local()}}).catch(local)})}
+  else{if(!warned){warned=true;const why=r.headers.get('X-Voice-Error');add(why?'(The online voice failed: '+why+'. Using the Windows voice.)':'(Add a Fish Audio key in Settings to hear the Jarvis voice.)')}local()}}).catch(local)})}
 async function say(t){stopSpeech();const my=speakGen;set('speaking');const parts=chunks(t);const fetched=parts.map(x=>post('/speak',{text:x}));
  for(let i=0;i<parts.length&&my==speakGen;i++)await playOne(parts[i],fetched[i],i==0);
  if(my==speakGen)set(mode?'listening':'ready')}
@@ -89,18 +86,17 @@ let redUntil=0;const c=$('orb').getContext('2d');
  if(state=='thinking')for(let k=0;k<3;k++){const f=t*3.5+k*2.09;ring(B*1.45,.9,4,f,f+.96)}
  if(state=='listening'){const p=t*1.2%1;ring(B*(1.4+p),.7*(1-p),2)}
  requestAnimationFrame(draw)})();
-const keys=['anthropic','fastrouter','base','model','fish','voice','fastkey','fastmodel','geminikey','geminivoice','gmailuser','gmailpass','gmailextra'];
+const keys=['anthropic','fastrouter','base','model','fish','voice','fastkey','fastmodel','gmailuser','gmailpass','gmailextra'];
 const provider=()=>(document.querySelector('input[name=prov]:checked')||{}).value||'anthropic';
-async function settings(b){const s=await(await post('/settings',b)).json();keys.forEach(k=>$(k).value=s[k]);document.querySelectorAll('input[name=prov]').forEach(r=>r.checked=r.value==s.provider);$('geminion').checked=s.geminion;$('code').textContent=s.code;qr(s.code);return s}
+async function settings(b){const s=await(await post('/settings',b)).json();keys.forEach(k=>$(k).value=s[k]);document.querySelectorAll('input[name=prov]').forEach(r=>r.checked=r.value==s.provider);$('code').textContent=s.code;qr(s.code);return s}
 let qrFor='';function qr(c){if(!c||c==qrFor||!window.QRCode)return;qrFor=c;$('qr').innerHTML='';new QRCode($('qr'),{text:'jarvis://pair/'+c.replace(/[^0-9a-zA-Z]/g,''),width:160,height:160})}
 $('copycode').onclick=()=>{const c=$('code').textContent.replace(/[^0-9a-zA-Z]/g,'');navigator.clipboard.writeText(c).then(()=>add('Pairing code copied.'),()=>add('Select and copy the code by hand.'))}
 function show(on){$('set').style.display=on?'flex':'none';$('log').style.display=on?'none':''}
-$('useg').onclick=()=>{$('base').value='https://generativelanguage.googleapis.com/v1beta/openai/';$('model').value='gemini-3.8-flash'};
 $('useq').onclick=()=>{$('base').value='https://api.groq.com/openai/v1';$('model').value='qwen/qwen3.8-27b'};
 $('impfile').onchange=async e=>{const f=e.target.files[0];if(!f)return;const t=await f.text();try{add((await(await post('/import',{text:t})).json()).reply)}catch(x){add('Import failed.')}e.target.value=''};
 $('stopgame').onclick=()=>{post('/stopgame');add('Stopping the game…')};
 $('gear').onclick=()=>show($('set').style.display!='flex');
-$('save').onclick=async()=>{const b={save:true,provider:provider(),geminion:$('geminion').checked};keys.forEach(k=>b[k]=$(k).value);await settings(b);show(false)};
+$('save').onclick=async()=>{const b={save:true,provider:provider()};keys.forEach(k=>b[k]=$(k).value);await settings(b);show(false)};
 $('findphone').onclick=()=>{post('/findphone').catch(()=>{});add('Asking your phone to ring…')};
 $('quit').onclick=()=>{post('/quit').catch(()=>{});add('Goodbye, boss.');show(false)};
 setInterval(async()=>{try{const r=await(await post('/notes')).json();(r.notes||[]).forEach(n=>{if(n[0]=='>')add('You (phone): '+n.slice(1));else{add(n);say(n)}})}catch(e){}},5000);

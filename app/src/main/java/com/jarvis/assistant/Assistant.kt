@@ -183,8 +183,6 @@ class Assistant(
         voice.fishKey = prefs.getString("fish", "").orEmpty()
         voice.voiceId = prefs.getString("fish_voice", FishAudio.DEFAULT_VOICE).orEmpty()
         voice.fishModel = prefs.getString("fish_model", FishAudio.DEFAULT_MODEL).orEmpty()
-        voice.geminiKey = if (Stt.geminiOn(prefs)) Stt.geminiKey(prefs) else ""
-        voice.geminiVoice = prefs.getString("gemini_voice_name", GeminiVoice.DEFAULT_VOICE).orEmpty()
     }
 
     /** The reply that is already being spoken while it is written, if any. */
@@ -701,7 +699,7 @@ class Assistant(
                     "I've forgotten your voice and voice recognition is off."
                 }
                 "on", "retrain" -> {
-                    if (!Stt.available(prefs)) return "Voice recognition needs a Fish Audio key, or Gemini voice switched on, in Settings, because it uses one of them to understand speech."
+                    if (!Stt.available(prefs)) return "Voice recognition needs a Fish Audio key in Settings, because it uses it to understand speech."
                     if (i.getString("action").lowercase() == "on" && VoicePrint.isEnrolled(prefs)) {
                         prefs.edit().putBoolean("vl_enabled", true).apply()
                         "Voice recognition is on. I'll only respond to your voice."

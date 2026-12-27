@@ -220,7 +220,7 @@ interface Thinker {
     }
 }
 
-/** Same job as Brain, but through any OpenAI-style provider (Groq, OpenRouter, Gemini's compatible endpoint and so on). */
+/** Same job as Brain, but through any OpenAI-style provider (Groq, OpenRouter, Mistral and so on). */
 class OpenAiBrain(
     private val base: String,
     private val apiKey: String,
@@ -448,11 +448,11 @@ internal fun readSse(conn: HttpURLConnection, onData: (String) -> Boolean) {
 }
 
 object Provider {
-    /** Gemini's free tier through its OpenAI-compatible address. */
+    /** Groq's free tier is the default for the other-key slot. */
     const val FASTROUTER_BASE = "https://go.fastrouter.ai/api/v1"
     const val FASTROUTER_MODEL = "openai/gpt-4o-mini"
-    const val DEFAULT_BASE = GeminiVoice.CHAT_BASE
-    const val DEFAULT_MODEL = GeminiVoice.CHAT_MODEL
+    const val DEFAULT_BASE = "https://api.groq.com/openai/v1"
+    const val DEFAULT_MODEL = "qwen/qwen3.8-27b"
 
     /** Asks the provider which models this key can use. Call from a background thread. */
     fun listModels(base: String, apiKey: String): List<String> {

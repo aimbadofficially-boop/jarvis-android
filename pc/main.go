@@ -28,9 +28,6 @@ type Config struct {
 	// Which AI to use: "anthropic", "fastrouter" or "other" (any OpenAI-style key; FastRouter, FrModel and FrBase above are the "other" slot).
 	Provider                         string
 	FastKey, FastModel               string
-	GeminiKey                        string
-	GeminiVoiceOn                    bool
-	GeminiVoiceName                  string
 	GmailUser, GmailPass, GmailExtra string
 	Routines                         map[string]string
 	EveningTime                      string
@@ -49,8 +46,8 @@ var (
 )
 
 const port = "8767"
-const defaultBase = "https://generativelanguage.googleapis.com/v1beta/openai/"
-const defaultModel = "gemini-3.8-flash"
+const defaultBase = "https://api.groq.com/openai/v1"
+const defaultModel = "qwen/qwen3.8-27b"
 const defaultVoice = "14129c3e320149449d6bada6862f7338"
 
 func dir() string {
@@ -304,7 +301,7 @@ func run(name string, in M) string {
 }
 
 // Bump this on every PC release so a newer exe can replace an older one that is still running.
-const appVersion = 75
+const appVersion = 76
 
 func tokenReq(method, path string) (*http.Response, error) {
 	req, _ := http.NewRequest(method, "http://127.0.0.1:"+port+path, nil)
@@ -349,16 +346,6 @@ func openaiTarget(c Config) (base, key, model string, ok bool) {
 		return strings.TrimRight(orBase(c.FrBase), "/"), c.FastRouter, orModel(c.FrModel), true
 	}
 	return "", "", "", false
-}
-
-func geminiKey(c Config) string {
-	if c.GeminiKey != "" {
-		return c.GeminiKey
-	}
-	if provider(c) == "other" && strings.Contains(c.FrBase, "generativelanguage") {
-		return c.FastRouter
-	}
-	return ""
 }
 
 func orModel(v string) string {
@@ -523,19 +510,7 @@ func loop(c Config) (string, error) {
 func speak(w http.ResponseWriter, text string) {
 	cfgMu.Lock()
 	key, voice := cfg.Fish, cfg.Voice
-	gkey, gname, gon := geminiKey(cfg), cfg.GeminiVoiceName, cfg.GeminiVoiceOn
 	cfgMu.Unlock()
-	if gon && gkey != "" {
-		wav, err := geminiSpeak(gkey, gname, text)
-		if err == nil {
-			w.Header().Set("Content-Type", "audio/wav")
-			w.Write(wav)
-			return
-		}
-		w.Header().Set("X-Voice-Error", err.Error())
-		w.WriteHeader(204)
-		return
-	}
 	if key == "" {
 		w.WriteHeader(204)
 		return
@@ -641,14 +616,12 @@ func main() {
 				cfg.UseFr = cfg.Provider == "other"
 				cfg.FastKey, cfg.FastModel = s("fastkey"), s("fastmodel")
 				cfg.GmailUser, cfg.GmailPass, cfg.GmailExtra = s("gmailuser"), s("gmailpass"), s("gmailextra")
-				cfg.GeminiKey, cfg.GeminiVoiceName, cfg.GeminiVoiceOn = s("geminikey"), s("geminivoice"), in["geminion"] == true
 				save()
 			}
 			json.NewEncoder(w).Encode(M{"anthropic": cfg.Anthropic, "fastrouter": cfg.FastRouter, "model": orModel(cfg.FrModel), "base": orBase(cfg.FrBase),
 				"fish": cfg.Fish, "voice": orDefault(cfg.Voice), "usefr": cfg.UseFr, "code": code,
 				"gmailuser": cfg.GmailUser, "gmailpass": cfg.GmailPass, "gmailextra": cfg.GmailExtra,
-				"provider": provider(cfg), "fastkey": cfg.FastKey, "fastmodel": cfg.FastModel,
-				"geminikey": cfg.GeminiKey, "geminion": cfg.GeminiVoiceOn, "geminivoice": cfg.GeminiVoiceName})
+				"provider": provider(cfg), "fastkey": cfg.FastKey, "fastmodel": cfg.FastModel})
 		case "/findphone":
 			findPhone()
 			json.NewEncoder(w).Encode(M{"ok": true})
