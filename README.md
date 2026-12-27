@@ -97,3 +97,4 @@ Tap **Background mode** to keep Jarvis listening with the app closed or the scre
 - PC app now matches the phone: three AI choices (Anthropic, FastRouter, any other key) and optional Gemini voice.
 - PC app also has Gmail (several accounts), spending, saved routines, evening summary, program blocker and Google Maps links.
 - PC: opening a newer Jarvis.exe now closes an older one that is still running in the background and takes over.
+- PC: Jarvis can play games: say 'play <game> for 10 minutes, do X'. It sees the screen and uses mouse and keyboard, with a Stop game button and a mouse-to-top-left-corner emergency stop. Don't use it in games with anti-cheat.
