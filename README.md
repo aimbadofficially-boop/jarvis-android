@@ -100,3 +100,4 @@ Tap **Background mode** to keep Jarvis listening with the app closed or the scre
 - PC: Jarvis can play games: say 'play <game> for 10 minutes, do X'. It sees the screen and uses mouse and keyboard, with a Stop game button and a mouse-to-top-left-corner emergency stop. Don't use it in games with anti-cheat.
 - Voice is more live: the phone starts speaking the first sentence while the AI is still writing (streaming, turn off with pref live_speech); the PC voice plays the first sentence while the rest is prepared.
 - Import memories and routines: phone Menu, Import memory & routines (adds to what you have); PC Settings, Import. Works with the downloaded text file or a backup.
+- Music: play_music now asks for exact title, artist, kind and app, checks what actually started (now_playing) and retries with a search and tap if it's the wrong track. Spotify Free can't always choose a specific track; YouTube Music and YouTube can.
